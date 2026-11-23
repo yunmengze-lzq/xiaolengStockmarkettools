@@ -61,18 +61,19 @@ export function PriceWorkspace({ stockCode, embedded = false, supplied }: { stoc
   const requestVersion = useRef(0);
 
   const historyDays = period === 'monthly' ? 1825 : period === 'weekly' ? 540 : Math.max(180, days + 90);
+  useEffect(() => {
+    if (!stockCode || supplied) return;
+    let active = true;
+    void stocksApi.getQuote(stockCode).then(next => {
+      if (active) { setQuote(next); setQuoteUnavailable(false); }
+    }).catch(() => { if (active) { setQuote(null); setQuoteUnavailable(true); } });
+    return () => { active = false; };
+  }, [stockCode, supplied]);
   const load = useCallback(async () => {
     if (!stockCode || supplied) return;
     const version = ++requestVersion.current;
     setLoading(true);
     setError('');
-    setQuote(null);
-    setQuoteUnavailable(false);
-    void stocksApi.getQuote(stockCode).then((nextQuote) => {
-      if (version === requestVersion.current) setQuote(nextQuote);
-    }).catch(() => {
-      if (version === requestVersion.current) setQuoteUnavailable(true);
-    });
     try {
       const nextHistory = await stocksApi.getHistory(stockCode, 'daily', historyDays);
       if (version === requestVersion.current) setHistory(nextHistory);

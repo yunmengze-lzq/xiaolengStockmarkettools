@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import StockPricePage from '../StockPricePage';
@@ -23,13 +23,14 @@ describe('StockPricePage', () => {
     expect(await screen.findByText('Apple Inc.')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('实时行情暂不可用');
     expect(screen.getByRole('img', { name: /AAPL 日线收盘价走势/ })).toBeInTheDocument();
-    expect(api.getHistory).toHaveBeenCalledWith('AAPL', 'daily', 90);
+    expect(api.getHistory).toHaveBeenCalledWith('AAPL', 'daily', 180);
 
     fireEvent.click(screen.getByRole('button', { name: '周线' }));
     expect(screen.getByRole('img', { name: /AAPL 周线收盘价走势/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '月线' }));
     expect(screen.getByRole('img', { name: /1 个数据点/ })).toBeInTheDocument();
     expect(screen.getByText('2,100')).toBeInTheDocument();
-    expect(api.getHistory).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(api.getHistory).toHaveBeenCalledWith('AAPL', 'daily', 1825));
+    expect(api.getQuote).toHaveBeenCalledTimes(1);
   });
 });
