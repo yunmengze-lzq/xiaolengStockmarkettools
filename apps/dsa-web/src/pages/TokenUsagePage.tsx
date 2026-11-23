@@ -202,7 +202,7 @@ const TokenUsagePage: React.FC = () => {
 
             <AnalyticFigure timeline title={language === 'zh' ? '单次模型请求用量' : 'Tokens per model request'} unit="Tokens"
               scope={language === 'zh' ? `最近 ${dashboard.recentCalls.length} 条调用按实际时间排列。所选期间输入占比 ${(100 * dashboard.totalPromptTokens / (dashboard.totalTokens || 1)).toFixed(1)}%。定位峰值后，在调用明细核对模型、输入与输出。` : `Latest ${dashboard.recentCalls.length} calls by time. Compare peaks with the input and output ledger.`}
-              rows={dashboard.recentCalls.map(row => ({ label: row.calledAt, time: Date.parse(row.calledAt), value: row.totalTokens }))} />
+              rows={dashboard.recentCalls.map(row => ({ label: row.calledAt, time: Date.parse(row.calledAt), value: row.totalTokens }))} showTable={false} />
             {dashboard.totalCalls === 0 ? (
               <EmptyState title={t('usage.emptyTitle')} description={t('usage.emptyDescription')} />
             ) : (

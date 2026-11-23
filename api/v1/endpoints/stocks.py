@@ -577,6 +577,7 @@ def get_stock_history(
         return StockHistoryResponse(
             stock_code=stock_code,
             stock_name=result.get("stock_name"),
+            source=result.get("source"),
             period=period,
             data=data
         )

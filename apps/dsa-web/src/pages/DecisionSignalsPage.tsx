@@ -1,6 +1,7 @@
 import { chartCounts } from '../utils/chartCounts';
 import AnalyticFigure from '../components/common/AnalyticFigure';
 import type React from 'react';
+import { Link } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, BarChart3, RefreshCw, Search, ShieldCheck } from 'lucide-react';
 import {
@@ -182,7 +183,10 @@ function parseSourceReportId(value: string): number | undefined {
 function getInitialFilters(search = typeof window === 'undefined' ? '' : window.location.search): ListFilters {
   const params = new URLSearchParams(search);
   const sourceReportId = parseSourceReportId(params.get('sourceReportId') ?? params.get('source_report_id') ?? '');
-  if (sourceReportId === undefined) return DEFAULT_LIST_FILTERS;
+  if (sourceReportId === undefined) {
+    const stockCode = params.get('stock')?.trim() || '';
+    return stockCode ? { ...DEFAULT_LIST_FILTERS, stockCode } : DEFAULT_LIST_FILTERS;
+  }
   return {
     ...DEFAULT_LIST_FILTERS,
     sourceReportId: String(sourceReportId),
@@ -1185,7 +1189,6 @@ const DecisionSignalsPage: React.FC = () => {
     <AppPage>
       <div className="space-y-5">
         <PageHeader
-          eyebrow={t('decisionSignals.activeOnly')}
           title={t('decisionSignals.title')}
           description={t('decisionSignals.description')}
           actions={(
@@ -1204,9 +1207,6 @@ const DecisionSignalsPage: React.FC = () => {
           )}
         />
 
-        <AnalyticFigure title={language === 'zh' ? '当前筛选下的信号方向' : 'Action mix in selection'} unit={language === 'zh' ? '信号数' : 'Signals'}
-          scope={language === 'zh' ? '按本页记录统计。方向集中时，结合标的、有效期与失效条件复核重复信号。' : 'Counts on this page. Check symbols, horizons and invalidation levels for repeated signals.'}
-          rows={chartCounts(items.map(row => row.actionLabel || row.action))} />
         <Card title={t('decisionSignals.stockContextTitle')} subtitle={t('decisionSignals.stockContextDescription')} padding="md">
           <form
             className="flex flex-col gap-3 md:flex-row"
@@ -1250,6 +1250,7 @@ const DecisionSignalsPage: React.FC = () => {
             <p className="mt-3 text-sm text-secondary-text">{t('decisionSignals.stockContextEmpty')}</p>
           )}
 
+          {activeStockContext && <Link className="mt-2 inline-flex min-h-11 items-center text-sm underline" to={`/chat?stock=${encodeURIComponent(activeStockContext.code)}`}>{language === 'zh' ? '问股 · 针对这只股票提问' : 'Ask about this stock'}</Link>}
           {historyCandidatesLoaded && stockCandidates.length > 0 ? (
             <div className="mt-4">
               <p className="text-xs font-medium uppercase text-muted-text">
@@ -1277,6 +1278,8 @@ const DecisionSignalsPage: React.FC = () => {
           ) : null}
         </Card>
 
+        <details className="rounded-xl border border-border bg-card px-3">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">{language === 'zh' ? '筛选记录' : 'Filter records'}</summary>
         <Card padding="md">
           <form className="grid gap-3 md:grid-cols-3 xl:grid-cols-7" onSubmit={handleApplyFilters}>
             <select
@@ -1357,69 +1360,16 @@ const DecisionSignalsPage: React.FC = () => {
           </form>
         </Card>
 
+        </details>
+
         {!selected && appliedSourceReportId ? (
           <Card padding="md">
             {renderReassessPanel()}
           </Card>
         ) : null}
 
-        <Card title={t('decisionSignals.statsTitle')} subtitle={t('decisionSignals.statsDescription')} padding="md">
-          <p className="mb-3 text-sm text-secondary-text">{t('decisionSignals.statsGlobalScope')}</p>
-          {statsError ? (
-            <ApiErrorAlert
-              error={{ ...statsError, title: t('decisionSignals.statsErrorTitle') }}
-              actionLabel={t('common.retry')}
-              onAction={() => void loadOutcomeStats()}
-            />
-          ) : statsLoading ? (
-            <p className="text-sm text-secondary-text">{t('common.loading')}...</p>
-          ) : outcomeStats && outcomeStats.total > 0 ? (
-            <div>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
-                  <p className="text-xs text-secondary-text">{t('decisionSignals.statsTotal')}</p>
-                  <p className="mt-1 text-2xl font-semibold text-foreground">{outcomeStats.total}</p>
-                </div>
-                <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
-                  <p className="text-xs text-secondary-text">{t('decisionSignals.statsHitRate')}</p>
-                  <p className="mt-1 text-2xl font-semibold text-success">{formatStatPercent(outcomeStats.hitRatePct)}</p>
-                </div>
-                <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
-                  <p className="text-xs text-secondary-text">{t('decisionSignals.outcome.hit')}</p>
-                  <p className="mt-1 text-2xl font-semibold text-success">{outcomeStats.hit}</p>
-                </div>
-                <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
-                  <p className="text-xs text-secondary-text">{t('decisionSignals.outcome.miss')}</p>
-                  <p className="mt-1 text-2xl font-semibold text-danger">{outcomeStats.miss}</p>
-                </div>
-                <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
-                  <p className="text-xs text-secondary-text">{t('decisionSignals.outcome.unable')}</p>
-                  <p className="mt-1 text-2xl font-semibold text-warning">{outcomeStats.unable}</p>
-                </div>
-              </div>
-              {outcomeStats.profileCalibration ? (
-                <DecisionSignalProfileCalibration calibration={outcomeStats.profileCalibration} />
-              ) : null}
-            </div>
-          ) : (
-            <EmptyState
-              className="border-none bg-transparent py-6 shadow-none"
-              title={t('decisionSignals.noReviewedStatsTitle')}
-              description={t('decisionSignals.noReviewedStatsDescription')}
-              icon={<BarChart3 className="h-6 w-6" />}
-            />
-          )}
-        </Card>
-
+        {activeStockContext && (
         <Card title={t('decisionSignals.latestTitle')} subtitle={t('decisionSignals.latestDescription')} padding="md">
-          {!activeStockContext ? (
-            <EmptyState
-              className="border-none bg-transparent py-6 shadow-none"
-              title={t('decisionSignals.stockContextGuideTitle')}
-              description={t('decisionSignals.stockContextGuideDescription')}
-              icon={<Activity className="h-6 w-6" />}
-            />
-          ) : null}
           {latestError ? <ApiErrorAlert className="mt-3" error={latestError} /> : null}
           {latestSearched && !latestLoading && !latestError && latestItems.length === 0 ? (
             <EmptyState
@@ -1444,6 +1394,43 @@ const DecisionSignalsPage: React.FC = () => {
           ) : null}
         </Card>
 
+        )}
+        {error ? (
+          <ApiErrorAlert
+            error={{ ...error, title: t('decisionSignals.errorTitle') }}
+            actionLabel={t('common.retry')}
+            onAction={() => void loadSignals()}
+          />
+        ) : null}
+
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-secondary-text">{t('decisionSignals.total', { total })}</p>
+          {loading ? <span className="text-xs text-secondary-text">{t('common.loading')}...</span> : null}
+        </div>
+
+        {!loading && items.length === 0 ? (
+          <EmptyState
+            title={t('decisionSignals.emptyTitle')}
+            description={t('decisionSignals.emptyDescription')}
+            icon={<Activity className="h-7 w-7" />}
+          />
+        ) : (
+          <div className="grid gap-3 xl:grid-cols-2">
+            {items.map((item) => (
+              <DecisionSignalCard
+                key={item.id}
+                item={item}
+                onSelect={(selectedItem) => setSelected({ source: 'list', item: selectedItem })}
+                selected={selected?.item.id === item.id}
+              />
+            ))}
+          </div>
+        )}
+
+        <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} />
+        <details className="rounded-xl border border-border bg-card px-3">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">{language === 'zh' ? '历史变化与复盘统计' : 'Timeline and review statistics'}</summary>
+          <div className="space-y-3 pb-3">
         <Card title={t('decisionSignals.timelineTitle')} subtitle={t('decisionSignals.timelineDescription')} padding="md">
           <form className="grid gap-3 md:grid-cols-5" onSubmit={handleTimelineSearch}>
             <select
@@ -1527,39 +1514,59 @@ const DecisionSignalsPage: React.FC = () => {
           </div>
         </Card>
 
-        {error ? (
-          <ApiErrorAlert
-            error={{ ...error, title: t('decisionSignals.errorTitle') }}
-            actionLabel={t('common.retry')}
-            onAction={() => void loadSignals()}
-          />
-        ) : null}
+        <AnalyticFigure title={language === 'zh' ? '当前筛选下的信号方向' : 'Action mix in selection'} unit={language === 'zh' ? '信号数' : 'Signals'}
+          scope={language === 'zh' ? '按本页记录统计。方向集中时，结合标的、有效期与失效条件复核重复信号。' : 'Counts on this page. Check symbols, horizons and invalidation levels for repeated signals.'}
+          rows={chartCounts(items.map(row => row.actionLabel || row.action))} />
+        <Card title={t('decisionSignals.statsTitle')} subtitle={t('decisionSignals.statsDescription')} padding="md">
+          <p className="mb-3 text-sm text-secondary-text">{t('decisionSignals.statsGlobalScope')}</p>
+          {statsError ? (
+            <ApiErrorAlert
+              error={{ ...statsError, title: t('decisionSignals.statsErrorTitle') }}
+              actionLabel={t('common.retry')}
+              onAction={() => void loadOutcomeStats()}
+            />
+          ) : statsLoading ? (
+            <p className="text-sm text-secondary-text">{t('common.loading')}...</p>
+          ) : outcomeStats && outcomeStats.total > 0 ? (
+            <div>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
+                  <p className="text-xs text-secondary-text">{t('decisionSignals.statsTotal')}</p>
+                  <p className="mt-1 text-2xl font-semibold text-foreground">{outcomeStats.total}</p>
+                </div>
+                <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
+                  <p className="text-xs text-secondary-text">{t('decisionSignals.statsHitRate')}</p>
+                  <p className="mt-1 text-2xl font-semibold text-success">{formatStatPercent(outcomeStats.hitRatePct)}</p>
+                </div>
+                <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
+                  <p className="text-xs text-secondary-text">{t('decisionSignals.outcome.hit')}</p>
+                  <p className="mt-1 text-2xl font-semibold text-success">{outcomeStats.hit}</p>
+                </div>
+                <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
+                  <p className="text-xs text-secondary-text">{t('decisionSignals.outcome.miss')}</p>
+                  <p className="mt-1 text-2xl font-semibold text-danger">{outcomeStats.miss}</p>
+                </div>
+                <div className="rounded-xl border border-border/60 bg-elevated/40 px-3 py-3">
+                  <p className="text-xs text-secondary-text">{t('decisionSignals.outcome.unable')}</p>
+                  <p className="mt-1 text-2xl font-semibold text-warning">{outcomeStats.unable}</p>
+                </div>
+              </div>
+              {outcomeStats.profileCalibration ? (
+                <DecisionSignalProfileCalibration calibration={outcomeStats.profileCalibration} />
+              ) : null}
+            </div>
+          ) : (
+            <EmptyState
+              className="border-none bg-transparent py-6 shadow-none"
+              title={t('decisionSignals.noReviewedStatsTitle')}
+              description={t('decisionSignals.noReviewedStatsDescription')}
+              icon={<BarChart3 className="h-6 w-6" />}
+            />
+          )}
+        </Card>
 
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-sm text-secondary-text">{t('decisionSignals.total', { total })}</p>
-          {loading ? <span className="text-xs text-secondary-text">{t('common.loading')}...</span> : null}
-        </div>
-
-        {!loading && items.length === 0 ? (
-          <EmptyState
-            title={t('decisionSignals.emptyTitle')}
-            description={t('decisionSignals.emptyDescription')}
-            icon={<Activity className="h-7 w-7" />}
-          />
-        ) : (
-          <div className="grid gap-3 xl:grid-cols-2">
-            {items.map((item) => (
-              <DecisionSignalCard
-                key={item.id}
-                item={item}
-                onSelect={(selectedItem) => setSelected({ source: 'list', item: selectedItem })}
-                selected={selected?.item.id === item.id}
-              />
-            ))}
           </div>
-        )}
-
-        <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} />
+        </details>
       </div>
 
       <Drawer

@@ -290,7 +290,7 @@ describe('HomePage', () => {
     expect(dashboard.className).not.toContain('overflow-hidden');
     expect(dashboard.querySelector('.scroll-mt-4.overflow-visible')).toBeTruthy();
     expect(screen.getByTestId('home-dashboard-scroll')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('输入股票代码或名称，如 600519、贵州茅台、AAPL')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('搜索股票或输入代码')).toBeInTheDocument();
     expect(await screen.findByText('趋势维持强势')).toBeInTheDocument();
     expect(
       screen.getByRole('button', {
@@ -342,11 +342,10 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
-    expect(await screen.findByText('开始分析')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '开始分析', level: 3 })).toBeInTheDocument();
-    expect(screen.getByText('输入股票代码进行分析，或从左侧选择历史报告查看。')).toBeInTheDocument();
-    expect(screen.getByText('暂无个股记录')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('搜索股票或输入代码')).toBeInTheDocument();
+    expect(await screen.findByText('暂无个股记录')).toBeInTheDocument();
   });
 
   it('opens the run-flow drawer from an active task in TaskPanel', async () => {
@@ -380,6 +379,7 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '查看 贵州茅台 运行流' }));
 
@@ -452,10 +452,12 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     expect(await screen.findByRole('button', { name: /AAPL/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /MARKET/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: '大盘分析' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭抽屉' }));
+    fireEvent.click(screen.getByRole('tab', { name: '大盘' }));
     fireEvent.change(await screen.findByLabelText('历史大盘报告'), { target: { value: String(marketReviewHistoryItem.id) } });
     expect(await screen.findByText('大盘复盘摘要')).toBeInTheDocument();
   });
@@ -488,6 +490,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
 
@@ -535,6 +539,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
 
     const rowButton = await screen.findByRole('button', { name: '打开 600519 最新分析详情' });
@@ -544,7 +550,9 @@ describe('HomePage', () => {
       expect(historyApi.getDetail).toHaveBeenCalledWith(21);
     });
     expect(await screen.findByText('自选股详情已打开')).toBeInTheDocument();
-    expect(rowButton).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('dialog', { name: '自选与报告' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+    expect(await screen.findByRole('button', { name: '打开 600519 最新分析详情' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('keeps index and same-code stock watchlist rows independent when stock-bar and active tasks coexist (PR #2312)', async () => {
@@ -623,6 +631,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
 
     // The alias-form watchlist row (`000016.SH`) must pair with the INDEX
@@ -663,6 +673,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
 
@@ -730,6 +742,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
 
     const row = await screen.findByTestId('watchlist-row-000016.SH');
@@ -765,6 +779,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     fireEvent.click(await screen.findByRole('button', { name: '从自选股移除 600519' }));
@@ -804,6 +820,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     const rowButton = await screen.findByRole('button', { name: '暂无 AAPL 的分析详情，可先分析' });
@@ -856,6 +874,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     expect(await screen.findByLabelText('今日未分析')).toBeInTheDocument();
@@ -939,6 +959,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     expect(await screen.findByLabelText('今日未分析')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '仅未分析' })).toBeEnabled();
@@ -1011,6 +1033,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     expect(await screen.findByRole('button', { name: '打开 600519 最新分析详情' })).toBeInTheDocument();
 
@@ -1069,6 +1093,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     expect(await screen.findByRole('button', { name: '打开 AAPL 最新分析详情' })).toBeInTheDocument();
@@ -1191,6 +1217,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
 
@@ -1317,6 +1345,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
 
     await waitFor(() => {
@@ -1410,6 +1440,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     await waitFor(() => {
       expect(historyApi.getList).toHaveBeenCalledWith(
@@ -1477,6 +1509,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
 
@@ -1552,6 +1586,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     await waitFor(() => {
@@ -1636,6 +1672,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     expect(await screen.findByRole('button', { name: 'AAPL 的最新分析详情暂时无法确认，请稍后重试' })).toBeInTheDocument();
 
@@ -1668,6 +1706,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
 
@@ -1725,6 +1765,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
 
@@ -1813,6 +1855,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '今日' }));
 
     await waitFor(() => {
@@ -1875,6 +1919,7 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
     const collapseButton = await screen.findByRole('button', { name: '折叠任务面板' });
     fireEvent.click(collapseButton);
 
@@ -1956,6 +2001,7 @@ describe('HomePage', () => {
           <HomePage />
         </MemoryRouter>,
       );
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
       expect(await screen.findByTestId('task-panel-collapsed-summary')).toHaveTextContent('1 进行中');
 
@@ -2016,6 +2062,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '今日' }));
 
     expect(await screen.findByRole('button', { name: /Apple/ })).toBeInTheDocument();
@@ -2060,6 +2108,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '今日' }));
 
@@ -2127,6 +2177,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '今日' }));
     expect(await screen.findByRole('button', { name: /Apple/ })).toBeInTheDocument();
 
@@ -2181,6 +2233,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '今日' }));
     expect(await screen.findByRole('button', { name: /Apple/ })).toBeInTheDocument();
 
@@ -2214,6 +2268,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     const taskRefreshCallsBeforeSubmit = vi.mocked(analysisApi.getTasks).mock.calls.length;
@@ -2280,6 +2336,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     fireEvent.click(await screen.findByRole('button', { name: '分析全部' }));
 
@@ -2314,6 +2372,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     const taskRefreshCallsBeforeSubmit = vi.mocked(analysisApi.getTasks).mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '分析全部' }));
@@ -2343,6 +2403,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     const taskRefreshCallsBeforeSubmit = vi.mocked(analysisApi.getTasks).mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '分析全部' }));
@@ -2362,6 +2424,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     const taskRefreshCallsBeforeSubmit = vi.mocked(analysisApi.getTasks).mock.calls.length;
@@ -2384,6 +2448,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     fireEvent.click(screen.getByRole('button', { name: '分析全部' }));
@@ -2427,6 +2493,8 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
     const taskRefreshCallsBeforeSubmit = vi.mocked(analysisApi.getTasks).mock.calls.length;
@@ -2500,9 +2568,10 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
-    const input = await screen.findByPlaceholderText('输入股票代码或名称，如 600519、贵州茅台、AAPL');
+    const input = await screen.findByPlaceholderText('搜索股票或输入代码');
     fireEvent.change(input, { target: { value: '600519' } });
-    fireEvent.click(screen.getByRole('button', { name: '分析' }));
+    fireEvent.click(screen.getByRole('button', { name: '看行情' }));
+    fireEvent.click(screen.getByRole('button', { name: '生成报告' }));
 
     await waitFor(() => {
       expect(screen.getByText(/股票 600519 正在分析中/)).toBeInTheDocument();
@@ -2524,7 +2593,7 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
-    await screen.findByPlaceholderText('输入股票代码或名称，如 600519、贵州茅台、AAPL');
+    await screen.findByPlaceholderText('搜索股票或输入代码');
 
     act(() => {
       useStockPoolStore.setState({ duplicateError: '股票 600519 正在分析中，请等待完成' });
@@ -2658,7 +2727,7 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: '大盘分析' }));
+    fireEvent.click(screen.getByRole('tab', { name: '大盘' }));
     const regionSelector = await screen.findByRole('button', { name: '选择大盘复盘市场' });
     expect(regionSelector).toHaveTextContent('服务器默认');
     expect(regionSelector).not.toHaveTextContent('A 股');
@@ -2708,7 +2777,7 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: '大盘分析' }));
+    fireEvent.click(screen.getByRole('tab', { name: '大盘' }));
     fireEvent.click(await screen.findByRole('button', { name: '选择大盘复盘市场' }));
     fireEvent.click(screen.getByRole('checkbox', { name: /A 股/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: /美股/ }));
@@ -2762,11 +2831,12 @@ describe('HomePage', () => {
       </UiLanguageProvider>,
     );
 
-    fireEvent.change(await screen.findByPlaceholderText('Enter a stock code or name, e.g. 600519, Kweichow Moutai, AAPL'), {
+    fireEvent.change(await screen.findByPlaceholderText('Search name or ticker'), {
       target: { value: 'AAPL' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'Market analysis' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show quote' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generate report' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Markets' }));
     fireEvent.click(screen.getByRole('button', { name: 'Market review' }));
 
     await waitFor(() => {
@@ -2818,7 +2888,7 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: '大盘分析' }));
+    fireEvent.click(screen.getByRole('tab', { name: '大盘' }));
     fireEvent.click(await screen.findByRole('button', { name: '大盘复盘' }));
 
     expect(await screen.findByRole('button', { name: 'Copy Markdown Source' })).toBeInTheDocument();
@@ -2860,7 +2930,7 @@ describe('HomePage', () => {
       configurable: true,
       value: scrollIntoViewMock,
     });
-    fireEvent.click(screen.getByRole('tab', { name: '大盘分析' }));
+    fireEvent.click(screen.getByRole('tab', { name: '大盘' }));
     fireEvent.click(screen.getByRole('button', { name: '大盘复盘' }));
 
     await waitFor(() => {
@@ -2944,7 +3014,7 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('tab', { name: '大盘分析' }));
+    fireEvent.click(screen.getByRole('tab', { name: '大盘' }));
     fireEvent.click(await screen.findByRole('button', { name: '大盘复盘' }));
 
     const dashboardScroll = screen.getByTestId('home-dashboard-scroll');
@@ -3043,18 +3113,17 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
-    const trigger = await screen.findByRole('button', { name: '历史记录' });
+    const trigger = await screen.findByRole('button', { name: '自选与报告' });
     fireEvent.click(trigger);
 
-    expect(container.querySelector('.page-drawer-overlay')).toBeTruthy();
-    expect(container.querySelector('.dashboard-card')).toBeTruthy();
+    const drawer = screen.getByRole('dialog', { name: '自选与报告' });
+    expect(drawer).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '关闭抽屉' }));
+    expect(screen.queryByRole('dialog', { name: '自选与报告' })).not.toBeInTheDocument();
+    expect(container.querySelector('[data-testid="home-dashboard-scroll"]')).toBeTruthy();
 
-    fireEvent.click(container.querySelector('.fixed.inset-0.z-40') as HTMLElement);
-
-    await waitFor(() => {
-      expect(container.querySelector('.page-drawer-overlay')).toBeFalsy();
-    });
   });
 
   it('keeps same-stock history range controls in empty result state and allows switching back', async () => {
@@ -3123,8 +3192,8 @@ describe('HomePage', () => {
     await waitFor(() => {
       expect(screen.queryByText('暂无更多同股历史分析')).not.toBeInTheDocument();
     });
-    expect(screen.getAllByRole('button', { name: /贵州茅台/ }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/2次/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+    expect(await screen.findByText(/2次/)).toBeInTheDocument();
 
     const historyCalls = vi.mocked(historyApi.getList).mock.calls.filter((call) => call[0]?.stockCode === '600519');
     expect(historyCalls).toHaveLength(3);
@@ -3165,6 +3234,7 @@ describe('HomePage', () => {
         <HomePage />
       </MemoryRouter>,
     );
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
 
     expect(await screen.findByText('分析任务')).toBeInTheDocument();
     expect(screen.getByText('正在抓取最新行情')).toBeInTheDocument();
@@ -3234,6 +3304,8 @@ describe('HomePage', () => {
       </MemoryRouter>,
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /^自选与报告/ }));
+
     fireEvent.click(await screen.findByRole('button', { name: '自选' }));
 
     const analyzePendingButton = screen.getByRole('button', { name: '仅未分析' });
@@ -3272,7 +3344,7 @@ describe('HomePage', () => {
     await screen.findByText('趋势维持强势');
 
     // Type something else in the search box
-    const input = screen.getByPlaceholderText('输入股票代码或名称，如 600519、贵州茅台、AAPL');
+    const input = screen.getByPlaceholderText('搜索股票或输入代码');
     fireEvent.change(input, { target: { value: 'AAPL' } });
 
     // Click "Reanalyze"
@@ -3316,9 +3388,10 @@ describe('HomePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: '策略' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: /成长质量/ }));
 
-    const input = screen.getByPlaceholderText('输入股票代码或名称，如 600519、贵州茅台、AAPL');
+    const input = screen.getByPlaceholderText('搜索股票或输入代码');
     fireEvent.change(input, { target: { value: '600519' } });
-    fireEvent.click(screen.getByRole('button', { name: '分析' }));
+    fireEvent.click(screen.getByRole('button', { name: '看行情' }));
+    fireEvent.click(screen.getByRole('button', { name: '生成报告' }));
 
     await waitFor(() => {
       expect(analysisApi.analyzeAsync).toHaveBeenCalledWith(expect.objectContaining({
@@ -3487,7 +3560,7 @@ describe('HomePage', () => {
 
     await screen.findByText('趋势维持强势');
 
-    fireEvent.click(screen.getByRole('tab', { name: '大盘分析' }));
+    fireEvent.click(screen.getByRole('tab', { name: '大盘' }));
     fireEvent.click(screen.getByRole('button', { name: '大盘复盘' }));
 
     await waitFor(() => {

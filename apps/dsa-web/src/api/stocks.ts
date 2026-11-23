@@ -14,6 +14,7 @@ export type StockHistory = {
   stockCode: string;
   stockName: string | null;
   period: string;
+  source?: string | null;
   data: StockBar[];
 };
 

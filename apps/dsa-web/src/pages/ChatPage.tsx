@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ChevronDown, SlidersHorizontal } from 'lucide-react';
@@ -81,7 +81,7 @@ const getPipelineBudgetSkippedLabel = (step: ProgressStep): string => {
 };
 
 const ChatPage: React.FC = () => {
-  const { t } = useUiLanguage();
+  const { language, t } = useUiLanguage();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const {state: entry} = useLocation();
@@ -897,7 +897,7 @@ const ChatPage: React.FC = () => {
   return (
     <div
       data-testid="chat-workspace"
-      className="flex h-[calc(100dvh-5rem)] min-h-[24rem] w-full max-w-[88rem] mx-auto min-w-0 gap-4 overflow-hidden sm:h-[calc(100dvh-5.5rem)] lg:h-[calc(100dvh-2rem)]"
+      className="flex h-[calc(100dvh-8.5rem)] min-h-[24rem] w-full max-w-[88rem] mx-auto min-w-0 gap-4 overflow-hidden lg:h-[calc(100dvh-5.5rem)]"
     >
       {/* Desktop sidebar */}
       <div className="hidden h-full w-52 xl:w-60 flex-shrink-0 flex-col overflow-hidden rounded-[1.25rem] border border-white/8 bg-card/82 shadow-soft-card md:flex">
@@ -907,7 +907,7 @@ const ChatPage: React.FC = () => {
       {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 md:hidden"
+          className="fixed inset-0 z-[70] md:hidden"
           onClick={() => setSidebarOpen(false)}
         >
           <div className="page-drawer-overlay absolute inset-0" />
@@ -1074,9 +1074,10 @@ const ChatPage: React.FC = () => {
               </div>
             )}
           </div>
-          <p className="text-secondary-text text-sm">
-            输入股票代码和想研究的问题，例如「600519 的趋势和风险是什么？」发送问题会使用当前配置的模型。
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-secondary-text">
+            <p>{language === 'zh' ? '提一个具体问题，发送后由已配置模型回答。' : 'Send a specific question to the configured model.'}</p>
+            <Link className="inline-flex min-h-8 items-center underline" to={activeStockCode ? `/decision-signals?stock=${encodeURIComponent(activeStockCode)}` : '/decision-signals'}>{language === 'zh' ? '查看已有 AI 建议' : 'Review saved AI signals'}</Link>
+          </div>
           {sendToast ? (
             <InlineAlert
               variant={sendToast.type === 'success' ? 'success' : 'danger'}
@@ -1099,8 +1100,8 @@ const ChatPage: React.FC = () => {
             {messages.length === 0 && !loading ? (
               <div className="mx-auto flex min-h-full max-w-3xl items-center justify-center">
                 <EmptyState
-                  title="开始问股"
-                  description="在下方输入自己的问题，或点选示例填入草稿，确认标的和问题后发送。"
+                  title={language === 'zh' ? '你想了解哪只股票？' : 'Which stock do you want to research?'}
+                  description={language === 'zh' ? '输入代码和问题，也可以先点一个示例填入输入框。' : 'Enter a ticker and question, or fill the composer from an example.'}
                   className="w-full max-w-2xl border-0 bg-transparent shadow-none"
                   icon={(
                     <svg
@@ -1343,7 +1344,7 @@ const ChatPage: React.FC = () => {
                 />
               ) : null}
               <details className="rounded-xl border border-border bg-card px-3">
-                <summary className="cursor-pointer py-2 text-sm font-medium text-foreground">研究设置 · {selectedSkillSummary}</summary>
+                <summary className="cursor-pointer py-2 text-sm font-medium text-foreground">分析方式（可选） · {selectedSkillSummary}</summary>
                 <div className="max-h-[30dvh] space-y-2 overflow-y-auto pb-2">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/6 bg-surface/25 px-3 py-2">
                 <label
@@ -1496,7 +1497,7 @@ const ChatPage: React.FC = () => {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder="例如：分析 600519 / 茅台现在适合买入吗？ (Enter 发送, Shift+Enter 换行)"
+                  placeholder="例如：分析 600519 近期走弱的原因"
                   disabled={loading || !agentAvailable}
                   rows={1}
                   className="min-w-0 flex-1 min-h-[44px] max-h-[200px] rounded-xl bg-transparent px-2 py-2.5 text-sm transition-all focus:outline-none resize-none disabled:cursor-not-allowed disabled:opacity-60"

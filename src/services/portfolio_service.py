@@ -849,7 +849,12 @@ class PortfolioService:
                 gross = qty * price
                 side = (event.side or "").lower().strip()
                 if side == "buy":
-                    cash_balances[key[2]] -= (gross + fee + tax)
+                    opening_position = (
+                        (getattr(event, "trade_uid", None) or "").startswith("opening:")
+                        and getattr(event, "note", None) == "opening_position_import"
+                    )
+                    if not opening_position:
+                        cash_balances[key[2]] -= (gross + fee + tax)
                     if cost_method == "fifo":
                         unit_cost = (gross + fee + tax) / qty
                         fifo_lots[key].append(

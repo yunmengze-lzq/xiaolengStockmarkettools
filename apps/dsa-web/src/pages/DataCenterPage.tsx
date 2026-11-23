@@ -141,7 +141,7 @@ const DataCenterPage: React.FC = () => {
 
           <AnalyticFigure title={language === 'zh' ? '数据集质量分布' : 'Dataset quality distribution'} unit={language === 'zh' ? '数据集数' : 'Datasets'}
             scope={language === 'zh' ? '按最近一次检查统计。优先检查 unavailable 的覆盖缺口，再检查 stale 的更新时间和备用来源。' : 'Latest status check. Review unavailable datasets first, then timestamps and fallback sources for stale datasets.'}
-            rows={chartCounts(overview.datasets.map(row => row.status))} />
+            rows={chartCounts(overview.datasets.map(row => row.status))} showTable={false} />
           <Card title={t('dataCenter.providers')} subtitle={formatDateTime(overview.asOf)} variant="bordered" padding="md">
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {overview.providers.map((provider) => (

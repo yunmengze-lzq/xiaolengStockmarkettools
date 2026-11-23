@@ -23,7 +23,7 @@ describe('StockPricePage', () => {
     expect(await screen.findByText('Apple Inc.')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('实时行情暂不可用');
     expect(screen.getByRole('img', { name: /AAPL 日线收盘价走势/ })).toBeInTheDocument();
-    expect(api.getHistory).toHaveBeenCalledWith('AAPL', 'daily', 180);
+    expect(api.getHistory).toHaveBeenCalledWith('AAPL', 'daily', 270);
 
     fireEvent.click(screen.getByRole('button', { name: '周线' }));
     expect(screen.getByRole('img', { name: /AAPL 周线收盘价走势/ })).toBeInTheDocument();

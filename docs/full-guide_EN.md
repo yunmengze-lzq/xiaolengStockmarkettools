@@ -1854,3 +1854,7 @@ The stock workspace opens with candles and supports close lines, directional pal
 
 
 In Quantitative research, enter a ticker (for example SPY), choose a window and moving average, then run the MA backtest. NAV starts at 100. Compare the result with the underlying price change, maximum drawdown and trade count. Expand Evaluate saved AI reports to review prior reports. In Market analysis select an asset in the overview table to view its chart. Stock and market charts share indicator preferences.
+
+Switch between Stocks and Markets on the home page. Search for a symbol, check its chart, and expand AI reports when needed. Open pages appear along the top and can be scrolled on a phone. Chart period, chart window, and the latest completed backtest are restored in the same browser session. Choose a symbol and a price-versus-average, dual-average, or channel breakout strategy before setting the window, periods, and cost.
+
+Select one account in Portfolio and choose Import holdings. Enter rows manually or fill a draft from a screenshot, review shares, average cost, market and currency, and save opening positions. Screenshot recognition requires a vision model. Avoid recording the same position again if its fills are already in the ledger. Ask Stocks sends a question to a model. AI signals shows saved recommendations, risks and invalidation criteria.

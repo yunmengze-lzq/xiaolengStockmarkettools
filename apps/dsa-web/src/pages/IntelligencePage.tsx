@@ -119,14 +119,6 @@ export default function IntelligencePage() {
 
       {error && <div role="alert" className="rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-3 text-sm text-foreground">{error}</div>}
 
-      <div className="grid min-w-0 gap-x-4 lg:grid-cols-2">
-        <AnalyticFigure title={zh ? '消息来自哪里' : 'Source mix'} unit={zh ? '条数' : 'Items'}
-          scope={zh ? '当前筛选页按来源计数，最多展示八个。重大事件可在列表中核对原始公告和交叉报道。' : 'Top eight sources on this page. Cross-check major stories against original releases.'}
-          rows={chartCounts(items.map(row => row.sourceName || row.source || (zh ? '未知' : 'Unknown'))).slice(0, 8)} />
-        <AnalyticFigure timeline title={zh ? '消息发布节奏' : 'Publication activity'} unit={zh ? '本页累计条数' : 'Cumulative items'}
-          scope={zh ? '按原始发布时间累计本页消息。陡升表示集中发布；缺失发布时间的消息仅在列表显示。' : 'Cumulative items on this page with known publication times. Steeper segments indicate clustered releases.'}
-          rows={items.filter(row => row.publishedAt && Number.isFinite(Date.parse(row.publishedAt))).map(row => ({ label: row.publishedAt!, time: Date.parse(row.publishedAt!), value: 0 })).sort((a,b) => a.time - b.time).map((row,index) => ({ ...row, value: index + 1 }))} />
-      </div>
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
         <section className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card" aria-label={zh ? '资讯列表' : 'Intelligence feed'}>
           <div className="border-b border-border/70 px-4 py-4 sm:px-5">
@@ -158,6 +150,15 @@ export default function IntelligencePage() {
           <div className="mt-4 divide-y divide-border/70">{sources.length === 0 ? <p className="py-5 text-xs text-muted-text">{zh ? '尚未配置资讯源' : 'No sources configured'}</p> : sources.map((source) => <div key={source.id} className="py-3"><div className="flex items-start justify-between gap-2"><span className="min-w-0 text-sm font-medium text-foreground">{source.name}</span><span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${source.enabled ? 'bg-emerald-400' : 'bg-muted-text'}`} aria-label={source.enabled ? (zh ? '已启用' : 'Enabled') : (zh ? '已停用' : 'Disabled')} /></div><p className="mt-1 text-[11px] text-muted-text">{source.market.toUpperCase()} · {source.sourceType.toUpperCase()} · {formatTime(source.lastFetchedAt, language)}</p>{source.lastStatus && <p className="mt-1 text-[11px] text-secondary-text">{source.lastStatus}</p>}</div>)}</div>
         </aside>
       </div>
+      <details className="rounded-xl border border-border bg-card p-4"><summary className="min-h-8 cursor-pointer font-medium">{zh ? '来源和发布时间统计' : 'Source and publication statistics'}</summary>
+        <div className="grid min-w-0 gap-x-4 lg:grid-cols-2">
+        <AnalyticFigure title={zh ? '消息来自哪里' : 'Source mix'} unit={zh ? '条数' : 'Items'}
+          scope={zh ? '当前筛选页按来源计数，最多展示八个。重大事件可在列表中核对原始公告和交叉报道。' : 'Top eight sources on this page. Cross-check major stories against original releases.'}
+          rows={chartCounts(items.map(row => row.sourceName || row.source || (zh ? '未知' : 'Unknown'))).slice(0, 8)} />
+        <AnalyticFigure timeline title={zh ? '消息发布节奏' : 'Publication activity'} unit={zh ? '本页累计条数' : 'Cumulative items'}
+          scope={zh ? '按原始发布时间累计本页消息。陡升表示集中发布；缺失发布时间的消息仅在列表显示。' : 'Cumulative items on this page with known publication times. Steeper segments indicate clustered releases.'}
+          rows={items.filter(row => row.publishedAt && Number.isFinite(Date.parse(row.publishedAt))).map(row => ({ label: row.publishedAt!, time: Date.parse(row.publishedAt!), value: 0 })).sort((a,b) => a.time - b.time).map((row,index) => ({ ...row, value: index + 1 }))} />
+      </div></details>
     </div>
   );
 }

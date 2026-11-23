@@ -9,7 +9,7 @@ import { analysisApi, DuplicateTaskError } from '../api/analysis';
 import { historyApi } from '../api/history';
 import { agentApi, type SkillInfo } from '../api/agent';
 import { systemConfigApi } from '../api/systemConfig';
-import { ApiErrorAlert, Button, Drawer, EmptyState, InlineAlert } from '../components/common';
+import { ApiErrorAlert, Button, Drawer, InlineAlert } from '../components/common';
 import { DashboardStateBlock } from '../components/dashboard';
 import { StockAutocomplete } from '../components/StockAutocomplete';
 import { StockHistoryTrendDrawer } from '../components/history';
@@ -302,8 +302,9 @@ const HomePage: React.FC = () => {
   const [runFlowDrawer, setRunFlowDrawer] = useState<RunFlowDrawerState>({ open: false });
   const [duplicateBannerVisible, setDuplicateBannerVisible] = useState(false);
   const [sidebarWorkspaceTab, setSidebarWorkspaceTab] = useState<HomeWorkspaceTab>('history');
-  const [chartQuery, setChartQuery] = useState('');
-  const [chartSymbol, setChartSymbol] = useState('');
+  const [chartSymbol, setChartSymbol] = useState(() => sessionStorage.getItem('dsa.last-symbol') || '');
+  const [requestedReport, setRequestedReport] = useState(false);
+  useEffect(() => { if (chartSymbol) sessionStorage.setItem('dsa.last-symbol', chartSymbol); }, [chartSymbol]);
   const actionMode = new URLSearchParams(location.search).get('workspace') === 'market' ? 'market' : 'stock';
   const [isTaskPanelCollapsed, setIsTaskPanelCollapsed] = useState<boolean>(() => (
     readTaskPanelCollapsedPreference() ?? false
@@ -854,9 +855,12 @@ const HomePage: React.FC = () => {
   const handleHistoryItemClick = useCallback((recordId: number) => {
     clearMarketReviewState();
     if (marketReviewHistoryItems.some(row => row.id === recordId)) navigate('/?workspace=market');
+    const stock = stockBarItems.find(row => row.id === recordId && row.stockCode !== 'MARKET');
+    if (stock) setChartSymbol(stock.stockCode);
+    setRequestedReport(true);
     void selectHistoryItem(recordId);
     setSidebarOpen(false);
-  }, [clearMarketReviewState, selectHistoryItem, marketReviewHistoryItems, navigate]);
+  }, [clearMarketReviewState, selectHistoryItem, marketReviewHistoryItems, stockBarItems, navigate]);
 
   const handleRefreshWatchlist = useCallback(async () => {
     await Promise.all([
@@ -1516,43 +1520,28 @@ const HomePage: React.FC = () => {
     >
       <div className="mx-auto flex min-w-0 w-full max-w-6xl flex-1 flex-col">
         <header className="relative z-30 flex min-w-0 flex-col gap-4 rounded-2xl border border-border/70 bg-card/75 px-3 py-4 md:px-5 md:py-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[hsl(var(--primary))]">Research workspace</p>
-              <h1 className="mt-1 text-xl font-semibold tracking-tight text-foreground md:text-2xl">{actionMode === 'market' ? (uiLanguage === 'zh' ? '大盘与宏观' : 'Markets and macro') : t('home.workspaceTitle')}</h1>
-              <p className="mt-1 text-xs leading-5 text-secondary-text">{actionMode === 'market' ? (uiLanguage === 'zh' ? '跨市场行情直接读取数据源。下方市场选项用于生成指定地区的 AI 复盘。' : 'Cross-asset prices load directly. Select regions below for an AI market review.') : t('home.workspaceDescription')}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div role="tablist" aria-label={uiLanguage === 'zh' ? '行情切换' : 'Market view'} className="flex gap-1 rounded-xl border border-border bg-background/60 p-1">
+              <Link role="tab" aria-selected={actionMode === 'stock'} to="/" className={`flex min-h-11 items-center rounded-lg px-3 text-sm ${actionMode === 'stock' ? 'bg-hover font-semibold text-foreground' : 'text-secondary-text'}`}>{uiLanguage === 'zh' ? '个股' : 'Stocks'}</Link>
+              <Link role="tab" aria-selected={actionMode === 'market'} to="/?workspace=market" className={`flex min-h-11 items-center rounded-lg px-3 text-sm ${actionMode === 'market' ? 'bg-hover font-semibold text-foreground' : 'text-secondary-text'}`}>{uiLanguage === 'zh' ? '大盘' : 'Markets'}</Link>
             </div>
-            <div className="flex flex-wrap gap-2" aria-label={t('home.quickLinks')}>
-              <Link to="/guide" className="inline-flex min-h-9 items-center rounded-lg border border-[hsl(var(--primary)/0.45)] bg-[hsl(var(--primary)/0.1)] px-3 text-xs font-medium text-[hsl(var(--primary))] hover:bg-[hsl(var(--primary)/0.16)]">{t('layout.nav.guide')}</Link>
+            {actionMode === 'stock' && <button type="button" onClick={() => setSidebarOpen(true)} className="btn-secondary min-h-11">{uiLanguage === 'zh' ? '自选与报告' : 'Watchlist and reports'}{activeTasks.length > 0 && <span className="ml-2 tabular-nums text-[hsl(var(--primary))]">{activeTasks.length}</span>}</button>}
+          </div>
+          {actionMode === 'stock' && <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-0 flex-1 basis-40">
+              <StockAutocomplete value={query} onChange={setQuery} onSubmit={(code) => {
+                const symbol = (code || query).trim().toUpperCase();
+                if (symbol) { setRequestedReport(false); setChartSymbol(symbol); setQuery(''); }
+              }} placeholder={uiLanguage === 'zh' ? '搜索股票或输入代码' : 'Search name or ticker'} />
             </div>
-          </div>
-          <div role="tablist" aria-label={t('home.workspaceTitle')} className="flex w-fit gap-1 rounded-xl border border-border bg-background/60 p-1">
-            <Link role="tab" aria-selected={actionMode === 'stock'} to='/' className={`min-h-10 rounded-lg px-4 text-sm font-medium ${actionMode === 'stock' ? 'bg-[hsl(var(--primary)/0.12)] text-[hsl(var(--primary))]' : 'text-secondary-text hover:bg-hover'}`}>{uiLanguage === 'zh' ? '个股分析' : 'Stock analysis'}</Link>
-            <Link role="tab" aria-selected={actionMode === 'market'} to='/?workspace=market' className={`min-h-10 rounded-lg px-4 text-sm font-medium ${actionMode === 'market' ? 'bg-[hsl(var(--primary)/0.12)] text-[hsl(var(--primary))]' : 'text-secondary-text hover:bg-hover'}`}>{uiLanguage === 'zh' ? '大盘分析' : 'Market analysis'}</Link>
-          </div>
+            <button type="button" className="btn-secondary min-h-11" onClick={() => {
+              if (query.trim()) { setRequestedReport(false); setChartSymbol(query.trim().toUpperCase()); setQuery(''); }
+            }} disabled={!query.trim()}>{uiLanguage === 'zh' ? '看行情' : 'Show quote'}</button>
+            <select aria-label={uiLanguage === 'zh' ? '切换标的' : 'Switch symbol'} value={displayedSymbol} onChange={e => { setRequestedReport(false); setChartSymbol(e.target.value); setQuery(''); }} className="min-h-11 max-w-32 rounded-lg border border-border bg-card px-2 text-sm">{chartSymbols.map(code => <option key={code}>{code}</option>)}</select>
+          </div>}
           <details className="rounded-xl border border-border bg-card/70 px-3"><summary className="cursor-pointer py-2.5 text-sm font-medium">{uiLanguage==='zh' ? (actionMode==='stock'?'用 AI 生成个股研究报告':'用 AI 生成大盘复盘报告') : 'Generate an AI research report'}</summary><div className="flex min-w-0 flex-1 flex-col gap-3 pb-3">
             {actionMode === 'stock' ? <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
-              <button
-                onClick={() => setSidebarOpen(true)}
-                className="md:hidden -ml-1 flex-shrink-0 rounded-lg p-1.5 text-secondary-text transition-colors hover:bg-hover hover:text-foreground"
-                aria-label={t('home.historyButton')}
-              >
-                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-                </svg>
-              </button>
-              <div className="relative min-w-0 w-full flex-1 basis-full sm:basis-64">
-                <StockAutocomplete
-                  value={query}
-                  onChange={setQuery}
-                  onSubmit={(stockCode, stockName, selectionSource) => {
-                    handleSubmitAnalysis(stockCode, stockName, selectionSource);
-                  }}
-                  placeholder={t('home.placeholder')}
-                  disabled={isAnalyzing}
-                  className={inputError ? 'border-danger/50' : undefined}
-                />
-              </div>
+              <span className="min-w-14 text-sm font-semibold">{displayedSymbol}</span>
               {analysisSkills.length > 0 ? (
                 <div ref={strategyMenuRef} className="relative flex-shrink-0">
                   <button
@@ -1607,11 +1596,11 @@ const HomePage: React.FC = () => {
               ) : null}
               <button
                 type="button"
-                onClick={() => handleSubmitAnalysis()}
-                disabled={!query || isAnalyzing}
+                onClick={() => { setRequestedReport(true); handleSubmitAnalysis(displayedSymbol); }}
+                disabled={!displayedSymbol || isAnalyzing}
                 className="btn-primary flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap sm:flex-none"
               >
-                {isAnalyzing ? t('home.analyzing') : t('home.analyze')}
+                {isAnalyzing ? t('home.analyzing') : (uiLanguage === 'zh' ? '生成报告' : 'Generate report')}
               </button>
             </div> : null}
             {actionMode === 'market' ? <div className="flex min-w-0 flex-wrap items-center gap-2.5">
@@ -1679,7 +1668,7 @@ const HomePage: React.FC = () => {
         ) : null}
 
         {setupNeedsAction ? (
-          <div className="px-3 pb-2 md:px-4">
+          <div className="px-1 pt-2">
             <InlineAlert
               variant="warning"
               title={t('home.setupIncomplete')}
@@ -1704,34 +1693,18 @@ const HomePage: React.FC = () => {
         ) : null}
 
         <div className="mt-4 flex min-w-0 items-start gap-4">
-          {actionMode === 'stock' && <div className="sticky top-4 order-last hidden h-[calc(100dvh-2rem)] min-h-0 w-52 shrink-0 flex-col overflow-hidden pb-4 md:flex lg:w-60">
-            {sidebarContent}
-          </div>}
-
-          {sidebarOpen ? (
-            <div className="fixed inset-0 z-40 md:hidden" onClick={() => setSidebarOpen(false)}>
-              <div className="page-drawer-overlay absolute inset-0" />
-              <div
-                className="dashboard-card absolute bottom-0 left-0 top-0 flex w-72 flex-col overflow-hidden !rounded-none !rounded-r-xl p-3 shadow-2xl"
-                onClick={(event) => event.stopPropagation()}
-              >
-                {sidebarContent}
-              </div>
-            </div>
-          ) : null}
+          <Drawer isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} title={uiLanguage === 'zh' ? '自选与报告' : 'Watchlist and reports'} width="max-w-md">
+            {sidebarOpen && sidebarContent}
+          </Drawer>
 
           <section
             ref={dashboardScrollRef}
             data-testid="home-dashboard-scroll"
             className="min-w-0 flex-1 scroll-mt-4 overflow-visible px-1 pb-8 sm:px-3"
           >
-            {actionMode === 'stock' ? <section className="mb-5 space-y-3" aria-label={uiLanguage === 'zh' ? '行情研究' : 'Market research'}>
-              <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold">{uiLanguage === 'zh' ? '行情研究' : 'Market research'}</h2><p className="text-xs text-secondary-text">{uiLanguage === 'zh' ? '切换自选或历史标的，查看行情无需运行 AI 分析。' : 'Explore watchlist and recent symbols using market data only.'}</p></div>
-                <label className="flex items-center gap-2 text-sm">{uiLanguage === 'zh' ? '图表标的' : 'Chart symbol'}<select value={displayedSymbol} onChange={e => setChartSymbol(e.target.value)} className="rounded-lg border border-border bg-card px-3 py-2">{chartSymbols.map(code => <option key={code}>{code}</option>)}</select></label>
-              </div><form className="flex gap-2" onSubmit={event => { event.preventDefault(); if (chartQuery.trim()) { setChartSymbol(chartQuery.trim().toUpperCase()); setChartQuery(''); } }}>
-                <input aria-label={uiLanguage === 'zh' ? '行情代码' : 'Quote symbol'} className="min-w-0 flex-1 rounded-lg border border-border bg-card px-3 py-2 text-sm" value={chartQuery} maxLength={24} onChange={event => setChartQuery(event.target.value)} placeholder="600519 / HK00700 / AAPL" />
-                <button type="submit" className="btn-secondary" disabled={!chartQuery.trim()}>{uiLanguage === 'zh' ? '查看行情' : 'View prices'}</button>
-              </form><PriceWorkspace key={displayedSymbol} stockCode={displayedSymbol} embedded />
+            {actionMode === 'stock' ? <section className="mb-5" aria-label={uiLanguage === 'zh' ? '个股行情' : 'Stock quotes'}>
+              <PriceWorkspace key={displayedSymbol} stockCode={displayedSymbol} embedded />
+              <Link className="mt-2 inline-flex min-h-11 items-center text-sm text-secondary-text underline" to={`/stocks/${encodeURIComponent(displayedSymbol)}`}>{uiLanguage === 'zh' ? '在独立标签打开' : 'Open in a separate tab'}</Link>
             </section> : <><MacroWorkspace />{marketReviewHistoryItems.length > 0 && <label className="mb-4 flex items-center gap-3 text-sm">{uiLanguage === 'zh' ? '历史大盘报告' : 'Past market reviews'}<select aria-label={uiLanguage === 'zh' ? '历史大盘报告' : 'Past market reviews'} className="min-w-0 rounded border border-border bg-card p-2" value={isMarketReviewHistoryReport && !hasLiveMarketResult ? selectedReport?.meta.id : ''} onChange={e => {if(e.target.value) handleHistoryItemClick(Number(e.target.value));}}><option value="">{uiLanguage === 'zh' ? '选择历史报告' : 'Choose a report'}</option>{marketReviewHistoryItems.map(row=><option key={row.id} value={row.id}>{row.createdAt} · {row.stockName || row.stockCode}</option>)}</select><button type="button" aria-label={t('history.deleteRecord', { name: t('home.marketReview') })} className="text-xs text-secondary-text underline" disabled={isDeletingStock} onClick={() => { if (window.confirm(uiLanguage === 'zh' ? '删除全部已保存的大盘复盘记录？' : 'Delete all saved market reviews?')) void handleDeleteStock('MARKET'); }}>{uiLanguage === 'zh' ? '删除全部复盘' : 'Delete all reviews'}</button></label>}</>}
             {actionMode === 'market' && marketReviewNotice ? (
               <div className="mb-3">
@@ -1775,8 +1748,10 @@ const HomePage: React.FC = () => {
               <div className="flex h-full flex-col items-center justify-center">
                 <DashboardStateBlock title={t('home.loadingReport')} loading />
               </div>
-            ) : !hasLiveMarketResult && selectedReport && reportMatchesWorkspace ? (
-              <div className={isHistoryTrendOpen ? 'max-w-6xl space-y-4 pb-8' : 'max-w-4xl space-y-4 pb-8'}>
+            ) : !hasLiveMarketResult && selectedReport && reportMatchesWorkspace && (actionMode === 'market' || selectedReport.meta.stockCode === displayedSymbol) ? (
+              <details className="rounded-xl border border-border bg-card p-4" open={requestedReport || isHistoryTrendOpen || undefined}>
+                <summary className="cursor-pointer py-2 font-semibold">{uiLanguage === 'zh' ? '查看研究报告' : 'View research report'} · {selectedReport.meta.stockName || selectedReport.meta.stockCode}</summary>
+                <div className={isHistoryTrendOpen ? 'max-w-6xl space-y-4 pb-8' : 'max-w-4xl space-y-4 pb-8'}>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {!isMarketReviewHistoryReport ? (
                     <>
@@ -1884,20 +1859,7 @@ const HomePage: React.FC = () => {
                     }}
                   />
                 )}
-              </div>
-            ) : actionMode === 'stock' ? (
-              <div className="flex h-full items-center justify-center">
-                <EmptyState
-                  title={t('home.startAnalysisTitle')}
-                  description={t('home.startAnalysisDescription')}
-                  className="max-w-xl border-dashed"
-                  icon={(
-                    <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                    </svg>
-                  )}
-                />
-              </div>
+              </div></details>
             ) : null}
           </section>
         </div>

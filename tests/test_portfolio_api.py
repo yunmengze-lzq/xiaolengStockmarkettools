@@ -74,6 +74,35 @@ class PortfolioApiTestCase(unittest.TestCase):
         os.environ.pop("DATABASE_PATH", None)
         self.temp_dir.cleanup()
 
+    def test_screenshot_draft_requires_review_before_writing_opening_positions(self):
+        account = self.client.post("/api/v1/portfolio/accounts", json={
+            "name": "Opening", "broker": "Demo", "market": "cn", "base_currency": "CNY",
+        }).json()["id"]
+        png = b"\x89PNG\r\n\x1a\nrest"
+        with patch("src.services.portfolio_screenshot.get_config", return_value=SimpleNamespace(
+            vision_model="vision-test", openai_vision_model=""
+        )), patch("src.services.portfolio_screenshot._call_litellm_vision", return_value=json.dumps([
+            {"symbol": "600519", "quantity": "1,000", "average_cost": 100, "market": "cn", "currency": "CNY"},
+            {"symbol": "000001", "quantity": 200, "average_cost": None, "market": "cn", "currency": "CNY"},
+        ])) as vision:
+            draft = self.client.post("/api/v1/portfolio/imports/screenshot/parse",
+                                     files={"file": ("sample.png", png, "image/png")})
+        self.assertEqual(draft.status_code, 200, draft.text)
+        self.assertEqual(draft.json()[0]["quantity"], 1000)
+        self.assertIsNone(draft.json()[1]["average_cost"])
+        vision.assert_called_once()
+        trades = self.client.get("/api/v1/portfolio/trades", params={"account_id": account})
+        self.assertEqual(trades.json()["total"], 0)
+
+        request = {"account_id": account, "as_of": "2026-01-05", "positions": draft.json()[:1]}
+        self.assertEqual(self.client.post("/api/v1/portfolio/imports/positions", json=request).json()["inserted_count"], 1)
+        self.assertEqual(self.client.post("/api/v1/portfolio/imports/positions", json=request).json()["duplicate_count"], 1)
+        self._save_close("600519", date(2026, 1, 5), 105)
+        snapshot = self.client.get("/api/v1/portfolio/snapshot", params={"account_id": account, "as_of": "2026-01-05"})
+        self.assertEqual(snapshot.status_code, 200, snapshot.text)
+        self.assertEqual(snapshot.json()["accounts"][0]["positions"][0]["quantity"], 1000)
+        self.assertEqual(snapshot.json()["total_cash"], 0)
+
     def _save_close(self, symbol: str, on_date: date, close: float) -> None:
         df = pd.DataFrame(
             [

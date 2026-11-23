@@ -267,11 +267,15 @@ def _deployment_allows_empty_api_key(deployment: Dict[str, Any]) -> bool:
     return channel_allows_empty_api_key(protocol, params.get("api_base"))
 
 
-def _call_litellm_vision(image_b64: str, mime_type: str, api_key: Optional[str] = None) -> str:
+def _call_litellm_vision(
+    image_b64: str, mime_type: str, api_key: Optional[str] = None, *,
+    prompt: str = EXTRACT_PROMPT, model_override: Optional[str] = None,
+    max_tokens: int = 1024,
+) -> str:
     """Extract stock codes from an image using litellm (all providers via OpenAI vision format)."""
     global litellm
     cfg = get_config()
-    model = _resolve_vision_model()
+    model = model_override or _resolve_vision_model()
     if not model:
         raise ValueError("未配置 Vision API。请设置 LITELLM_MODEL 或相关 API Key。")
     if route_has_hermes(getattr(cfg, "llm_model_list", []) or [], model):
@@ -311,12 +315,12 @@ def _call_litellm_vision(image_b64: str, mime_type: str, api_key: Optional[str] 
             {
                 "role": "user",
                 "content": [
-                    {"type": "text", "text": EXTRACT_PROMPT},
+                    {"type": "text", "text": prompt},
                     {"type": "image_url", "image_url": {"url": data_url}},
                 ],
             }
         ],
-        "max_tokens": 1024,
+        "max_tokens": max_tokens,
         "timeout": VISION_API_TIMEOUT,
     }
     effective_api_key = str(deployment_params.get("api_key") or key or "").strip()

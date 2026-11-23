@@ -37,6 +37,8 @@ from api.v1.schemas.portfolio import (
 )
 from src.services.task_queue import get_task_queue
 from src.services.portfolio_import_service import PortfolioImportService
+from src.services.image_stock_extractor import MAX_SIZE_BYTES
+from src.services.portfolio_screenshot import OpeningPositionImport, ScreenshotPosition, parse_screenshot_positions
 from src.services.portfolio_risk_service import PortfolioRiskService
 from src.services.portfolio_service import (
     PortfolioBusyError,
@@ -167,6 +169,8 @@ def delete_account(account_id: int):
     summary="Record trade event",
 )
 def create_trade(request: PortfolioTradeCreateRequest) -> PortfolioEventCreatedResponse:
+    if (request.trade_uid or "").strip().startswith("opening:"):
+        raise api_error(400, "reserved_trade_uid", "期初持仓请使用导入持仓入口。")
     service = PortfolioService()
     try:
         data = service.record_trade(
@@ -553,6 +557,28 @@ def _resolve_position_analysis_context(
         "price_available": bool(position.get("price_available", True)),
         "cost_method": snapshot.get("cost_method") or "fifo",
     }
+
+
+@router.post("/imports/screenshot/parse", response_model=list[ScreenshotPosition])
+def parse_holdings_screenshot(file: UploadFile = File(...)):
+    """Draft editable holdings from an image. This endpoint never writes to the portfolio."""
+    content = file.file.read(MAX_SIZE_BYTES + 1)
+    mime = (file.content_type or "").split(";")[0].strip().lower()
+    try:
+        return parse_screenshot_positions(content, mime)
+    except ValueError as exc:
+        raise _bad_request(exc)
+    except RuntimeError as exc:
+        raise api_error(502, "vision_unavailable", str(exc))
+
+
+@router.post("/imports/positions", response_model=PortfolioImportCommitResponse)
+def import_opening_positions(request: OpeningPositionImport):
+    """Record reviewed position quantities and costs as opening ledger entries."""
+    keys = [(row.symbol.upper(), row.market, row.currency) for row in request.positions]
+    if len(keys) != len(set(keys)):
+        raise api_error(400, "duplicate_position", "同一标的、市场和币种只录入一行，请合并数量和均价。")
+    return PortfolioImportCommitResponse(**PortfolioImportService().commit_opening_positions(request))
 
 
 @router.post(

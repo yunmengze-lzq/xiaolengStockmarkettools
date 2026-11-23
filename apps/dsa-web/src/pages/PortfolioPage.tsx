@@ -1,3 +1,4 @@
+import { PositionImporter } from '../components/dashboard/PositionImporter';
 import AnalyticFigure from '../components/common/AnalyticFigure';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -7,7 +8,7 @@ import { decisionSignalsApi } from '../api/decisionSignals';
 import { portfolioApi } from '../api/portfolio';
 import type { ParsedApiError } from '../api/error';
 import { getParsedApiError } from '../api/error';
-import { ApiErrorAlert, Card, Badge, ConfirmDialog, EmptyState, InlineAlert, StatusDot } from '../components/common';
+import { ApiErrorAlert, Card, Badge, ConfirmDialog, Drawer, EmptyState, InlineAlert, StatusDot } from '../components/common';
 import { PortfolioSignalSummary } from '../components/decision-signals/DecisionSignalDisplay';
 import { useUiLanguage } from '../contexts/UiLanguageContext';
 import { formatUiText } from '../i18n/uiText';
@@ -662,6 +663,7 @@ const PortfolioPage: React.FC = () => {
   const [positionAnalysisLoadingKey, setPositionAnalysisLoadingKey] = useState<string | null>(null);
   const [positionAnalysisMessage, setPositionAnalysisMessage] = useState<string | null>(null);
 
+  const [positionImporterOpen, setPositionImporterOpen] = useState(false);
   const [brokers, setBrokers] = useState<PortfolioImportBrokerItem[]>([]);
   const [selectedBroker, setSelectedBroker] = useState('huatai');
   const [csvFile, setCsvFile] = useState<File | null>(null);
@@ -1506,6 +1508,13 @@ const PortfolioPage: React.FC = () => {
         )}
       </section>
 
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="btn-primary min-h-11" disabled={!writableAccountId} onClick={() => setPositionImporterOpen(true)}>{language === 'zh' ? '导入持仓' : 'Import holdings'}</button>
+        {!writableAccountId && <span className="text-sm text-secondary-text">{language === 'zh' ? '请选择一个账户后导入' : 'Select one account to import'}</span>}
+      </div>
+      <Drawer title={language === 'zh' ? '导入持仓' : 'Import holdings'} isOpen={positionImporterOpen && !!writableAccountId} width="max-w-xl" zIndex={90} onClose={() => setPositionImporterOpen(false)}>
+        {positionImporterOpen && writableAccountId && <PositionImporter key={writableAccountId} accountId={writableAccountId} accountName={writableAccount?.name ?? ''} onSaved={refreshPortfolioData} />}
+      </Drawer>
       {error ? <ApiErrorAlert error={error} onDismiss={() => setError(null)} /> : null}
       {riskWarning ? (
         <InlineAlert
@@ -1799,6 +1808,8 @@ const PortfolioPage: React.FC = () => {
         </Card>
       </section>
 
+      <details id="portfolio-risk" className="scroll-mt-4 rounded-2xl border border-border bg-card p-4">
+        <summary className="cursor-pointer py-1 font-semibold">{language === 'zh' ? '风险检查 · 集中度、敞口与回撤' : 'Risk review · concentration, exposure and drawdown'}</summary>
       {risk?.drawdown?.equityHistory?.length ? <AnalyticFigure timeline
         title={language === 'zh' ? '账户权益走势' : 'Account equity history'} unit="CNY"
         scope={language === 'zh' ? '按有快照的日期汇总并折算人民币。出入金、汇率和当天有快照的账户都会影响权益；区间斜率不能直接当作投资回报率。' : 'Dated snapshots converted to CNY. Cash flows, FX and available accounts affect equity levels.'}
@@ -1811,8 +1822,6 @@ const PortfolioPage: React.FC = () => {
           scope={language === 'zh' ? '已实现和浮动盈亏分别展示。费用与税额按账本原值列示，请勿重复扣减。' : 'Realized and open P&L shown separately. Fees and tax are ledger amounts; avoid deducting them twice.'}
           rows={[{label: language === 'zh' ? '已实现' : 'Realized', value: snapshot.realizedPnl}, {label: language === 'zh' ? '浮动盈亏' : 'Unrealized', value: snapshot.unrealizedPnl}, {label: language === 'zh' ? '手续费' : 'Fees', value: snapshot.feeTotal}, {label: language === 'zh' ? '税额' : 'Tax', value: snapshot.taxTotal}]} />
       </div>}
-      <details id="portfolio-risk" className="scroll-mt-4 rounded-2xl border border-border bg-card p-4">
-        <summary className="cursor-pointer py-1 font-semibold">{language === 'zh' ? '风险检查 · 集中度、敞口与回撤' : 'Risk review · concentration, exposure and drawdown'}</summary>
       <section>
         <Card padding="md">
           <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

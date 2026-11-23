@@ -10,6 +10,7 @@
 """
 
 import logging
+from math import isfinite
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, List
 
@@ -127,30 +128,32 @@ class StockService:
             from src.data.stock_mapping import STOCK_NAME_MAP
             stock_name = STOCK_NAME_MAP.get(stock_code)
             
-            # 转换为响应格式
+            def finite_value(value):
+                try:
+                    number = float(value)
+                    return number if isfinite(number) else None
+                except (TypeError, ValueError):
+                    return None
+
             data = []
             for _, row in df.iterrows():
                 date_val = row.get("date")
-                if hasattr(date_val, "strftime"):
-                    date_str = date_val.strftime("%Y-%m-%d")
-                else:
-                    date_str = str(date_val)
-                
+                prices = {field: finite_value(row.get(field)) for field in ("open", "high", "low", "close")}
+                if None in prices.values() or str(date_val) in ("None", "NaT", "nan"):
+                    continue
                 data.append({
-                    "date": date_str,
-                    "open": float(row.get("open", 0)),
-                    "high": float(row.get("high", 0)),
-                    "low": float(row.get("low", 0)),
-                    "close": float(row.get("close", 0)),
-                    "volume": float(row.get("volume", 0)) if row.get("volume") else None,
-                    "amount": float(row.get("amount", 0)) if row.get("amount") else None,
-                    "change_percent": float(row.get("pct_chg", 0)) if row.get("pct_chg") else None,
+                    "date": date_val.strftime("%Y-%m-%d") if hasattr(date_val, "strftime") else str(date_val),
+                    **prices,
+                    "volume": finite_value(row.get("volume")),
+                    "amount": finite_value(row.get("amount")),
+                    "change_percent": finite_value(row.get("pct_chg")),
                 })
-            
+
             return {
                 "stock_code": stock_code,
                 "stock_name": stock_name,
                 "period": period,
+                "source": source,
                 "data": data,
             }
             

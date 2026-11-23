@@ -199,7 +199,10 @@ class YfinanceFetcher(BaseFetcher):
         2. 调用 yfinance API
         3. 处理返回数据
         """
-        import yfinance as yf
+        try:
+            import yfinance as yf
+        except ImportError:
+            yf = None
 
         # 转换代码格式
         yf_code = self._convert_stock_code(stock_code)
@@ -208,14 +211,16 @@ class YfinanceFetcher(BaseFetcher):
 
         try:
             # 使用 yfinance 下载数据
-            df = yf.download(
-                tickers=yf_code,
-                start=start_date,
-                end=end_date,
-                progress=False,  # 禁止进度条
-                auto_adjust=True,  # 自动调整价格（复权）
-                multi_level_index=True
-            )
+            df = pd.DataFrame()
+            if yf is not None:
+                df = yf.download(
+                    tickers=yf_code,
+                    start=start_date,
+                    end=end_date,
+                    progress=False,  # 禁止进度条
+                    auto_adjust=True,  # 自动调整价格（复权）
+                    multi_level_index=True
+                )
 
             # 筛选出 yf_code 的列, 避免多只股票数据混淆
             if isinstance(df.columns, pd.MultiIndex) and len(df.columns) > 1:
@@ -224,7 +229,7 @@ class YfinanceFetcher(BaseFetcher):
                 if mask.any():
                     df = df.loc[:, mask].copy()
 
-            if df.empty and is_us_stock_code(stock_code):
+            if df.empty and (yf is None or is_us_stock_code(stock_code)):
                 # Some networks serve the public chart endpoint while the SDK session fails.
                 result = daily_chart(yf_code, {"period1": int(pd.Timestamp(start_date, tz="UTC").timestamp()),
                                                "period2": int(pd.Timestamp(end_date, tz="UTC").timestamp())})

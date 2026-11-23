@@ -30,7 +30,10 @@ export function MacroWorkspace() {
   const [failed,setFailed] = useState(false);
   const [loading,setLoading] = useState(true);
   const [revision,setRevision] = useState(0);
-  const [id,setId] = useState<Id>('nasdaq');
+  const [id,setId] = useState<Id>(() => {
+    const saved = sessionStorage.getItem('dsa.macro-asset');
+    return saved && Object.hasOwn(instruments, saved) ? saved as Id : 'nasdaq';
+  });
   const [range,setRange] = useState(60);
   useEffect(() => {
     const controller = new AbortController();
@@ -58,7 +61,7 @@ export function MacroWorkspace() {
       <div className="rounded-xl border border-border bg-card p-4 text-sm"><h3 className="font-semibold">{zh?'宏观方向 · 近五个交易期':'Macro readings · five sessions'}</h3><p className="mt-2 leading-6 text-secondary-text">{zh ? `有数据的 ${equity.length} 个股指中，${equity.filter(a=>movement(a,5)!>0).length} 个上涨。黄金期货变化 ${signed(gold?movement(gold,5):null,'%')}，十年美债收益率变化 ${signed(rate?movement(rate,5):null,' bp')}。${equity.length < 2 ? '权益样本不足，方向待确认。' : equity.every(a=>movement(a,5)!>0) ? '跟踪股指同步走强，下一步核对上涨家数与成交量是否同步扩张。' : equity.every(a=>movement(a,5)!<0) ? '跟踪股指同步回落，优先复核权益敞口和组合回撤。' : '股指走势分化，宜分市场核对强弱，单一指数难以代表全球权益。'}` : `${equity.filter(a=>movement(a,5)!>0).length} of ${equity.length} equity indices rose. Gold ${signed(gold?movement(gold,5):null,'%')}, Treasury yield ${signed(rate?movement(rate,5):null,' bp')}. Compare participation with the rate backdrop.`}</p></div>
       <div className="overflow-x-auto rounded-xl border border-border bg-card"><table className="w-full whitespace-nowrap text-right text-sm tabular-nums"><caption className="p-3 text-left font-medium">{zh ? '市场一览 · 选择资产查看走势图' : 'Market overview · select an asset to chart'}</caption><thead><tr>{(zh?['资产','最近观测','数值','1 期','5 期','20 期','来源']:['Asset','As of','Level','1 bar','5 bars','20 bars','Provider']).map(c=><th key={c} className="px-3 py-3">{c}</th>)}</tr></thead><tbody>{assets.map(a=>{
         const instrument=instruments[a.id],last=a.points.at(-1);
-        return <tr key={a.id} className="border-t border-border"><td className="px-3 py-2 text-left"><button type="button" aria-pressed={id===a.id} className={id===a.id ? "font-bold text-[hsl(var(--primary))]" : "underline underline-offset-4"} onClick={()=>setId(a.id)}>{instrument[zh?0:1]}</button></td><td className="px-3">{last?.date ?? '—'}</td><td className="px-3">{last?.close.toLocaleString(undefined,{maximumFractionDigits:2}) ?? '—'} {instrument[3]}</td>{[1,5,20].map(n=><td key={n} className="px-3">{signed(movement(a,n),a.id==='us10y'?' bp':'%')}</td>)}<td className="px-3">{a.source ?? '—'} {a.status==='cached'?' · 缓存':a.status==='unavailable'?' · 暂缺':''}</td></tr>;
+        return <tr key={a.id} className="border-t border-border"><td className="sticky left-0 bg-card px-3 text-left"><button type="button" aria-pressed={id===a.id} className={`min-h-11 text-left ${id===a.id ? "font-bold text-[hsl(var(--primary))]" : "underline underline-offset-4"}`} onClick={()=>{setId(a.id);sessionStorage.setItem('dsa.macro-asset',a.id);}}>{instrument[zh?0:1]}</button></td><td className="px-3">{last?.date ?? '—'}</td><td className="px-3">{last?.close.toLocaleString(undefined,{maximumFractionDigits:2}) ?? '—'} {instrument[3]}</td>{[1,5,20].map(n=><td key={n} className="px-3">{signed(movement(a,n),a.id==='us10y'?' bp':'%')}</td>)}<td className="px-3">{a.source ?? '—'} {a.status==='cached'?' · 缓存':a.status==='unavailable'?' · 暂缺':''}</td></tr>;
       })}</tbody></table></div>
 
       {selected && <PriceWorkspace key={id} stockCode={selected.symbol} embedded supplied={{bars:selected.points,name:instruments[id][zh?0:1],unit:instruments[id][3],source:selected.source || '—'}} />}

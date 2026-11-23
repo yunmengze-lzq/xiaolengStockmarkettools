@@ -184,6 +184,28 @@ class PortfolioImportService:
             "errors": errors[:20],
         }
 
+    def commit_opening_positions(self, request):
+        records = [
+            {
+                "symbol": position.symbol.upper(),
+                "market": position.market,
+                "currency": position.currency,
+                "trade_date": request.as_of,
+                "side": "buy",
+                "quantity": position.quantity,
+                "price": position.average_cost,
+                "note": "opening_position_import",
+                # Stable identity makes retrying after partial saves safe.
+                "trade_uid": (
+                    f"opening:{request.as_of}:{position.market}:{position.symbol.upper()}:{position.currency}"
+                ),
+            }
+            for position in request.positions
+        ]
+        return self._commit_trade_records(
+            account_id=request.account_id, records=records, import_note="opening_position_import",
+        )
+
     def commit_trade_records(
         self,
         *,
@@ -193,7 +215,13 @@ class PortfolioImportService:
         dry_run: bool = False,
     ) -> Dict[str, Any]:
         broker_norm = self._normalize_broker(broker)
+        return self._commit_trade_records(
+            account_id=account_id, records=records, import_note=f"csv_import:{broker_norm}", dry_run=dry_run,
+        )
 
+    def _commit_trade_records(
+        self, *, account_id: int, records: List[Dict[str, Any]], import_note: str, dry_run: bool = False,
+    ) -> Dict[str, Any]:
         inserted_count = 0
         duplicate_count = 0
         failed_count = 0
@@ -253,7 +281,7 @@ class PortfolioImportService:
                     currency=record.get("currency"),
                     trade_uid=trade_uid,
                     dedup_hash=dedup_hash_to_use,
-                    note=(record.get("note") or "").strip() or f"csv_import:{broker_norm}",
+                    note=(record.get("note") or "").strip() or import_note,
                 )
                 inserted_count += 1
             except PortfolioConflictError:

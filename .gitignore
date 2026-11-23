@@ -92,3 +92,8 @@ docs/specs/
 
 .playwright-cli/
 !.env.example
+/apps/dsa-android/.gradle/
+/apps/dsa-android/build/
+/apps/dsa-android/app/build/
+/apps/dsa-android/local.properties
+/output/*.apk

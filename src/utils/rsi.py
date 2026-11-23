@@ -9,7 +9,10 @@ same way. Wilder smoothing is seeded with the simple mean of the first
 
 from __future__ import annotations
 
-import fin_primitives as fp
+try:
+    import fin_primitives as fp
+except ImportError:  # No Android wheel is published for the native extension.
+    fp = None
 import pandas as pd
 
 NEUTRAL_RSI = 50.0
@@ -25,7 +28,23 @@ def wilder_rsi(close: pd.Series, period: int, *, fill_warmup: bool = True) -> pd
     checks such as alert crossings never compare against a placeholder.
     """
     close = pd.Series(close, dtype="float64")
-    values = pd.Series(fp.rsi(close, period), dtype="float64")
+    if fp is not None:
+        values = pd.Series(fp.rsi(close, period), dtype="float64")
+    else:
+        changes = close.diff()
+        gains, losses = changes.clip(lower=0), -changes.clip(upper=0)
+        values = pd.Series(float("nan"), index=range(len(close)), dtype="float64")
+        if len(close) > period:
+            average_gain = gains.iloc[1:period + 1].mean()
+            average_loss = losses.iloc[1:period + 1].mean()
+            for index in range(period, len(close)):
+                if index > period:
+                    average_gain += (gains.iloc[index] - average_gain) / period
+                    average_loss += (losses.iloc[index] - average_loss) / period
+                if average_gain + average_loss:
+                    values.iloc[index] = 100 * average_gain / (average_gain + average_loss)
+                else:
+                    values.iloc[index] = NEUTRAL_RSI
     values.index = close.index
     no_move_yet = close.diff().abs().fillna(0).cumsum().eq(0)
     values = values.mask(no_move_yet & values.notna(), NEUTRAL_RSI)

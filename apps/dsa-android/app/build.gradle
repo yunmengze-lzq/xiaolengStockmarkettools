@@ -1,0 +1,32 @@
+plugins {
+    id 'com.android.application' version '9.4.0'
+    id 'com.chaquo.python' version '17.2.0'
+}
+android {
+    namespace 'com.xiaoleng.market'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.xiaoleng.market'
+        minSdk 30
+        ndk { abiFilters 'arm64-v8a' }
+        targetSdk 36
+        versionCode 2
+        versionName '0.2'
+    }
+    sourceSets.main.assets.srcDirs += [
+        rootProject.file('../../static'),
+        rootProject.layout.buildDirectory.dir('demo').get().asFile
+    ]
+}
+
+chaquopy {
+    defaultConfig {
+        version = '3.13'
+        pip {
+            install '-r', file('../requirements-android.txt').absolutePath
+        }
+        extractPackages 'litellm', 'strategies', 'templates', 'src.assets'
+    }
+    sourceSets.main.srcDir rootProject.layout.buildDirectory.dir('python').get().asFile
+}
