@@ -16,7 +16,6 @@ import com.chaquo.python.android.AndroidPlatform;
 import android.webkit.ValueCallback;
 import android.webkit.WebViewClient;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.IOException;
@@ -33,15 +32,16 @@ public class MainActivity extends Activity {
     private WebView page;
     private ValueCallback<Uri[]> upload;
     private static final int PICK_FILE = 91;
+    private static final Object STARTUP_LOCK = new Object();
     private static String localUrl;
     private static String localSecret;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        showLauncher();
+        showLauncher(true);
     }
 
-    private void showLauncher() {
+    private void showLauncher(boolean autoStart) {
         finishUpload(null);
         if (page != null) {
             page.destroy();
@@ -55,38 +55,26 @@ public class MainActivity extends Activity {
         TextView status = new TextView(this);
         Button local = new Button(this);
         local.setText("启动交易终端");
-        local.setOnClickListener(v -> startLocal(local, status));
         layout.addView(local);
         layout.addView(status);
         Button demo = new Button(this);
         demo.setText("打开模拟行情试用");
+        demo.setVisibility(autoStart ? View.GONE : View.VISIBLE);
         demo.setOnClickListener(v -> open(Uri.parse(DEMO_ORIGIN + "/"), true));
         layout.addView(demo);
+        local.setOnClickListener(v -> startLocal(local, status, demo));
         setContentView(layout);
+        if (autoStart) startLocal(local, status, demo);
     }
 
-    private void startLocal(Button button, TextView status) {
-        if (localUrl != null) { open(Uri.parse(localUrl), false); return; }
+    private void startLocal(Button button, TextView status, Button demo) {
         button.setEnabled(false);
         status.setText("正在启动手机本地服务…");
         new Thread(() -> {
             try {
-                File root = new File(getFilesDir(), "terminal");
-                File frontend = new File(getFilesDir(), "frontend-v2");
-                if (!new File(frontend, ".ready").exists()) {
-                    for (String asset : getAssets().list("")) {
-                        if (!asset.equals("chaquopy") && !asset.equals("demo")) copyAsset(asset, new File(frontend, asset));
-                    }
-                    new File(frontend, ".ready").createNewFile();
+                synchronized (STARTUP_LOCK) {
+                    if (localUrl == null) startBackend();
                 }
-                if (!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
-                String secret = UUID.randomUUID().toString();
-                int port = Python.getInstance().getModule("android_runtime")
-                    .callAttr("start", root.getAbsolutePath(), frontend.getAbsolutePath(), secret).toInt();
-                String origin = "http://127.0.0.1:" + port;
-                awaitBackend(origin, secret);
-                localSecret = secret;
-                localUrl = origin + "/";
                 runOnUiThread(() -> {
                     if (!isDestroyed()) open(Uri.parse(localUrl), false);
                 });
@@ -95,9 +83,34 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     button.setEnabled(true);
                     status.setText("本地服务启动失败，请重试。");
+                    demo.setVisibility(View.VISIBLE);
                 });
             }
         }, "dsa-startup").start();
+    }
+
+    private void startBackend() throws Exception {
+        File root = new File(getFilesDir(), "terminal");
+        File frontend = new File(getCacheDir(), "frontend-" +
+            getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime);
+        if (!new File(frontend, ".ready").exists()) {
+            for (String asset : getAssets().list("")) {
+                if (!asset.equals("chaquopy") && !asset.equals("demo")) copyAsset(asset, new File(frontend, asset));
+            }
+            new File(frontend, ".ready").createNewFile();
+        }
+
+        if (!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
+        android.content.SharedPreferences preferences = getSharedPreferences("local_server", MODE_PRIVATE);
+        String secret = UUID.randomUUID().toString();
+        int port = Python.getInstance().getModule("android_runtime")
+            .callAttr("start", root.getAbsolutePath(), frontend.getAbsolutePath(),
+                secret, preferences.getInt("port", 0)).toInt();
+        String origin = "http://127.0.0.1:" + port;
+        awaitBackend(origin, secret);
+        preferences.edit().putInt("port", port).apply();
+        localSecret = secret;
+        localUrl = origin + "/";
     }
 
     private void awaitBackend(String origin, String token) throws Exception {
@@ -140,7 +153,8 @@ public class MainActivity extends Activity {
         layout.setPadding(pad, pad, pad, pad);
         layout.setOnApplyWindowInsetsListener((view, insets) -> {
             android.graphics.Insets system = insets.getInsets(android.view.WindowInsets.Type.systemBars());
-            view.setPadding(pad + system.left, pad + system.top, pad + system.right, pad + system.bottom);
+            int keyboard = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+            view.setPadding(pad + system.left, pad + system.top, pad + system.right, pad + Math.max(system.bottom, keyboard));
             return insets;
         });
         return layout;
@@ -153,10 +167,19 @@ public class MainActivity extends Activity {
 
     private void open(Uri address, boolean demo) {
         LinearLayout layout = column();
-        Button back = new Button(this);
-        back.setText("返回连接");
-        back.setOnClickListener(v -> showLauncher());
-        layout.addView(back);
+        if (demo) {
+            Button back = new Button(this);
+            back.setText("返回启动");
+            back.setOnClickListener(v -> showLauncher(false));
+            layout.addView(back);
+        } else {
+            layout.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets system = insets.getInsets(android.view.WindowInsets.Type.systemBars());
+                int keyboard = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                view.setPadding(system.left, system.top, system.right, Math.max(system.bottom, keyboard));
+                return insets;
+            });
+        }
         TextView error = new TextView(this);
         error.setVisibility(View.GONE);
         layout.addView(error);
@@ -194,17 +217,14 @@ public class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (!demo) return null;
                 Uri url = request.getUrl();
-                if (!sameOrigin(url, address)) {
-                    return demo ? unavailable(403, "Forbidden") : null;
-                }
+                if (!sameOrigin(url, address)) return unavailable(403, "Forbidden");
                 String path = url.getPath();
                 if (path == null) return unavailable(404, "Not Found");
-                if (path.startsWith("/api/") && !demo) return null;
                 if (!"GET".equals(request.getMethod()) || !path.matches("/[A-Za-z0-9_%./^=-]*") || path.contains("..")) {
                     return unavailable(403, "Forbidden");
                 }
                 String asset = path.substring(1);
-                if (demo && asset.startsWith("api/")) {
+                if (asset.startsWith("api/")) {
                     if (asset.equals("api/v1/stocks/macro-overview")) {
                         asset = "demo/macro.json";
                     } else if (asset.equals("api/v1/auth/status")) {
@@ -230,7 +250,7 @@ public class MainActivity extends Activity {
 
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError failure) {
                 if (request.isForMainFrame()) {
-                    error.setText("页面加载失败，请检查连接地址和网络。");
+                    error.setText("工作台载入失败，请重新启动应用。");
                     error.setVisibility(View.VISIBLE);
                 }
             }
@@ -266,7 +286,6 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (page != null && page.canGoBack()) page.goBack();
-        else if (page != null) showLauncher();
         else super.onBackPressed();
     }
 

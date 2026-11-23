@@ -1,0 +1,8 @@
+# Pure-Python packages published only as source archives. Build these on the host.
+feedfinder2==0.0.4 --hash=sha256:3701ee01a6c85f8b865a049c30ba0b4608858c803fe8e30d1d289fdbe89d0efe
+google-search-results==2.4.2 --hash=sha256:603a30ecae2af8e600b22635757a6df275dad4b934f975e67878ccd640b78245
+jieba3k==0.35.1 --hash=sha256:980a4f2636b778d312518066be90c7697d410dd5a472385f5afced71a2db1c10
+jsonpath==0.82.2 --hash=sha256:d87ef2bcbcded68ee96bc34c1809b69457ecec9b0c4dd471658a12bd391002d1
+pytdx==1.72 --hash=sha256:91ccac0919cc28a9f8c4aee19d770fab06d38da9503148dfe78bdc200706afad
+sgmllib3k==1.0.0 --hash=sha256:7868fb1c8bfa764c1ac563d3cf369c381d1325d36124933a726f29fcdaa812e9
+tinysegmenter==0.3 --hash=sha256:ed1f6d2e806a4758a73be589754384cbadadc7e1a414c81a166fc9adf2d40c6d

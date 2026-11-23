@@ -25,6 +25,7 @@ AkshareFetcher - 主数据源 (Priority 1)
 
 import logging
 import multiprocessing
+import sys
 import os
 import random
 import threading
@@ -343,6 +344,8 @@ def _akshare_call_with_timeout(
     **kwargs,
 ):
     """Run an akshare call with a bounded wait time."""
+    if sys.platform == "android":
+        raise RuntimeError("AkShare is unavailable in the Android runtime")
     wait_seconds = _AKSHARE_HISTORY_CALL_TIMEOUT if timeout is None else float(timeout)
 
     multiprocessing.freeze_support()

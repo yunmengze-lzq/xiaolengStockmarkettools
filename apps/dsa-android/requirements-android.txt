@@ -3,7 +3,7 @@ uvicorn>=0.30
 python-multipart
 python-dotenv
 sqlalchemy>=2
-pandas==2.1.3
+pandas==3.0.3
 exchange-calendars>=4.13
 schedule
 tenacity
@@ -11,7 +11,7 @@ requests
 pypinyin
 openpyxl
 json-repair
-litellm>=1.80.10,!=1.82.7,!=1.82.8,<1.99
+litellm==1.91.5
 jinja2
 markdown2
 imgkit
@@ -20,4 +20,15 @@ fake-useragent
 tzdata
 lark-oapi
 tavily-python
-google-search-results
+google-search-results==2.4.2
+
+yfinance
+baostock
+tushare
+efinance>=0.5.5
+pytdx==1.72
+tickflow>=0.1.24
+orjson>=3.10,<4
+newspaper3k==0.2.8
+lxml_html_clean
+fxmacrodata-public-client @ https://github.com/fxmacrodata/fxmacrodata-public-client/releases/download/v0.1.0/fxmacrodata_public_client-0.1.0-py3-none-any.whl#sha256=5c60ff217243ff4001f178d4fdd8c3c8ce29001ad1ea0a170ed96606f0dd07c8

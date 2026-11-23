@@ -13,6 +13,7 @@ The built-in YAML files still live under ``strategies/`` for compatibility.
 import logging
 import os
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Union
@@ -21,7 +22,8 @@ logger = logging.getLogger(__name__)
 
 # Built-in skill YAML directory (project_root/strategies/ kept for compatibility)
 _BUILTIN_SKILLS_DIR = Path(__file__).resolve().parent.parent.parent.parent / "strategies"
-_USER_SKILLS_DIR = _BUILTIN_SKILLS_DIR.parent / "data" / "agent_skills"
+_USER_SKILLS_ROOT = Path(os.environ["ENV_FILE"]).parent if sys.platform == "android" else _BUILTIN_SKILLS_DIR.parent
+_USER_SKILLS_DIR = _USER_SKILLS_ROOT / "data" / "agent_skills"
 
 
 @dataclass

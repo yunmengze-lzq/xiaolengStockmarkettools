@@ -24,9 +24,37 @@ chaquopy {
     defaultConfig {
         version = '3.13'
         pip {
+            options '--extra-index-url', 'https://pypi.flet.dev/'
+            options '--find-links', rootProject.layout.buildDirectory.dir('wheels').get().asFile.absolutePath
+            install file('../compat/fastuuid').absolutePath
             install '-r', file('../requirements-android.txt').absolutePath
         }
-        extractPackages 'litellm', 'strategies', 'templates', 'src.assets'
+        extractPackages 'litellm', 'strategies', 'templates', 'src', 'certifi', 'Crypto', 'newspaper', 'jieba', 'jieba3k'
     }
     sourceSets.main.srcDir rootProject.layout.buildDirectory.dir('python').get().asFile
+}
+
+// Flet wheels install their shared libraries under opt/lib. Chaquopy loads
+// transitive native dependencies from chaquopy/lib in the requirements archive.
+tasks.matching { it.name ==~ /install\w+PythonRequirements/ }.configureEach {
+    doLast {
+        outputs.files.files.each { output ->
+            output.listFiles()?.findAll { it.isDirectory() }?.each { arch ->
+                def upstream = new File(arch, 'opt/lib')
+                def libraries = upstream.listFiles()?.findAll { it.name.endsWith('.so') } ?: []
+                if (libraries) {
+                    def nativeDir = new File(arch, 'chaquopy/lib')
+                    nativeDir.mkdirs()
+                    libraries.each { library ->
+                        def target = new File(nativeDir, library.name)
+                        if (target.exists() && target.readBytes() != library.readBytes()) {
+                            throw new GradleException("Conflicting Android library ${library.name}")
+                        }
+                        java.nio.file.Files.move(library.toPath(), target.toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                    }
+                }
+            }
+        }
+    }
 }

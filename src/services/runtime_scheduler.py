@@ -8,6 +8,7 @@ import multiprocessing
 import os
 import signal
 import subprocess
+import sys
 import threading
 import _thread
 import time
@@ -498,6 +499,13 @@ class RuntimeSchedulerService:
         result_queue = None
         timeout_partial_context: Optional[Dict[str, Any]] = None
         try:
+            if sys.platform == "android":
+                # The embedded interpreter cannot spawn a Python executable.
+                with self._analysis_process_lock:
+                    if generation != self._analysis_generation:
+                        return
+                self._run_analysis_locked(stock_codes, scheduled_for=scheduled_for)
+                return
             context = multiprocessing.get_context("spawn")
             result_queue = context.Queue()
             overrides = dict(self._schedule_args_overrides)

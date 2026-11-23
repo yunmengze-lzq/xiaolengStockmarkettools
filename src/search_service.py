@@ -14,9 +14,11 @@ A股自选股智能分析系统 - 搜索服务模块
 import logging
 import multiprocessing
 import re
+import sys
 import threading
 import time
 from abc import ABC, abstractmethod
+from concurrent.futures import Future
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -104,6 +106,29 @@ def _call_topic_news_in_subprocess(
     wait_seconds = max(0.01, float(timeout_seconds))
     if not _SEARCH_TIMEOUT_WORKER_SLOTS.acquire(blocking=False):
         raise RuntimeError("题材新闻搜索并发已满，请稍后重试")
+
+    if sys.platform == "android":
+        # Keep the concurrency slot until the provider requests actually finish.
+        future = Future()
+
+        def search() -> None:
+            try:
+                response = SearchService(**constructor_kwargs).search_topic_news(
+                    topic, max_results=max_results, focus_keywords=focus_keywords,
+                )
+                future.set_result(response)
+            except Exception as exc:
+                future.set_exception(exc)
+            finally:
+                _SEARCH_TIMEOUT_WORKER_SLOTS.release()
+
+        try:
+            threading.Thread(target=search, name="search-topic-news", daemon=True).start()
+        except Exception:
+            _SEARCH_TIMEOUT_WORKER_SLOTS.release()
+            raise
+        remaining = wait_seconds if deadline is None else max(0.0, deadline - time.monotonic())
+        return future.result(timeout=remaining)
 
     process: Any = None
     process_started = False
