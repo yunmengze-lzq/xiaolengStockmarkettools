@@ -201,3 +201,38 @@ class TestMarketAnalyzerStrategyPrompt(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_requested_review_uses_only_selected_evidence():
+    config = SimpleNamespace(report_language="en")
+    analyzer = MarketAnalyzer(
+        region="cn",
+        config=config,
+        review_options={"approach": "risk", "indicators": ["us10y"], "cross_asset_lines": ["- US 10Y: 4.20%; +20.00 bp"]},
+    )
+    overview = MarketOverview(date="2026-11-24", up_count=123, top_sectors=[{"name": "Test Sector", "change_pct": 1.5}])
+    with patch.object(analyzer, "get_market_overview", return_value=overview), patch.object(
+        analyzer, "search_market_news"
+    ) as news:
+        result = analyzer._run_daily_review_parts()
+    news.assert_not_called()
+    assert "no AI interpretation" in result.report
+    assert "breadth" not in result.structured_payload
+    assert "sectors" not in result.structured_payload
+    assert result.overview.up_count == 123  # canonical snapshot still has original inputs
+    prompt = analyzer._build_review_prompt(overview, [])
+    assert "Identify risk signals" in prompt and "+20.00 bp" in prompt
+    assert "Test Sector" not in prompt and "Advancers: 123" not in prompt
+
+
+def test_cross_asset_yield_changes_use_basis_points():
+    from src.utils.market_review_options import review_cross_asset_lines
+
+    sample = {"assets": [{"id": "us10y", "source": "test", "status": "cached", "points": [
+        {"date": "2026-11-23", "close": 4.0},
+        {"date": "2026-11-24", "close": 4.2},
+    ]}]}
+    with patch("src.services.macro_market_service.macro_snapshot", return_value=sample):
+        lines = review_cross_asset_lines(["us10y", "gold"])
+    assert "Gold futures: N/A" in lines[0]
+    assert "4.20 %" in lines[1] and "+20.00 bp" in lines[1] and "[cached]" in lines[1]

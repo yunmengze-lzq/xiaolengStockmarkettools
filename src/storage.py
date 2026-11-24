@@ -3182,7 +3182,8 @@ class DatabaseManager(metaclass=_DatabaseManagerMeta):
         start_date: Optional[date] = None,
         end_date: Optional[date] = None,
         offset: int = 0,
-        limit: int = 20
+        limit: int = 20,
+        exclude_market_reviews: bool = False,
     ) -> Tuple[List[AnalysisHistory], int]:
         """
         分页查询分析历史记录（带总数）
@@ -3212,6 +3213,9 @@ class DatabaseManager(metaclass=_DatabaseManagerMeta):
                     conditions.append(AnalysisHistory.code == code)
             if report_type:
                 conditions.append(AnalysisHistory.report_type == report_type)
+            if exclude_market_reviews:
+                conditions.append(AnalysisHistory.code != "MARKET")
+                conditions.append(or_(AnalysisHistory.report_type.is_(None), AnalysisHistory.report_type != "market_review"))
             if start_date:
                 # created_at >= start_date 00:00:00
                 conditions.append(AnalysisHistory.created_at >= datetime.combine(start_date, datetime.min.time()))

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import apiClient from '../api';
 import { chartCounts } from '../utils/chartCounts';
 import AnalyticFigure from '../components/common/AnalyticFigure';
@@ -109,7 +110,7 @@ export default function IntelligencePage() {
         </div>
         <div className="mt-6 flex flex-wrap gap-3 border-t border-border/70 pt-4 text-xs text-secondary-text">
           <span className="inline-flex items-center gap-1.5"><Newspaper className="h-3.5 w-3.5" />{zh ? `消息 ${total} 条` : `${total} items`}</span>
-          <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5" />{zh ? `已启用资讯源 ${sources.filter((source) => source.enabled).length} 个` : `${sources.filter((source) => source.enabled).length} active sources`}</span>
+          <Link to="/data" className="inline-flex items-center gap-1.5 text-primary underline"><ShieldCheck className="h-3.5 w-3.5" />{zh ? `已启用资讯源 ${sources.filter((source) => source.enabled).length} 个` : `${sources.filter((source) => source.enabled).length} active sources`}</Link>
           <span className="inline-flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5" />{zh ? '按来源发布时间排序；缺失时显示抓取时间' : 'Ordered by publication time; fetch time is shown when unavailable'}</span>
         </div>
       </header>
@@ -119,7 +120,7 @@ export default function IntelligencePage() {
 
       {error && <div role="alert" className="rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-3 text-sm text-foreground">{error}</div>}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div>
         <section className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card" aria-label={zh ? '资讯列表' : 'Intelligence feed'}>
           <div className="border-b border-border/70 px-4 py-4 sm:px-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -144,11 +145,7 @@ export default function IntelligencePage() {
           })}</div>}
         </section>
 
-        <aside className="h-fit rounded-2xl border border-border bg-card p-5" aria-label={zh ? '资讯源状态' : 'Source status'}>
-          <div className="flex items-center justify-between"><h2 className="text-sm font-semibold text-foreground">{zh ? '资讯源状态' : 'Source status'}</h2><span className="text-xs text-muted-text">{sources.length}</span></div>
-          <p className="mt-2 text-xs leading-5 text-secondary-text">{zh ? '此处显示已配置源及最近抓取状态。抓取成功不代表重大消息已完整覆盖。' : 'Configured sources and latest fetch state. A successful fetch does not imply complete coverage.'}</p>
-          <div className="mt-4 divide-y divide-border/70">{sources.length === 0 ? <p className="py-5 text-xs text-muted-text">{zh ? '尚未配置资讯源' : 'No sources configured'}</p> : sources.map((source) => <div key={source.id} className="py-3"><div className="flex items-start justify-between gap-2"><span className="min-w-0 text-sm font-medium text-foreground">{source.name}</span><span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${source.enabled ? 'bg-emerald-400' : 'bg-muted-text'}`} aria-label={source.enabled ? (zh ? '已启用' : 'Enabled') : (zh ? '已停用' : 'Disabled')} /></div><p className="mt-1 text-[11px] text-muted-text">{source.market.toUpperCase()} · {source.sourceType.toUpperCase()} · {formatTime(source.lastFetchedAt, language)}</p>{source.lastStatus && <p className="mt-1 text-[11px] text-secondary-text">{source.lastStatus}</p>}</div>)}</div>
-        </aside>
+
       </div>
       <details className="rounded-xl border border-border bg-card p-4"><summary className="min-h-8 cursor-pointer font-medium">{zh ? '来源和发布时间统计' : 'Source and publication statistics'}</summary>
         <div className="grid min-w-0 gap-x-4 lg:grid-cols-2">

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, BarChart3, Bell, Bot, BriefcaseBusiness, ChevronDown, Database, Gauge, Home, Layers3, LogOut, MessageSquareQuote, Newspaper, Palette, Search, Settings2, Waypoints } from 'lucide-react';
+import { BarChart3, Bot, BriefcaseBusiness, ChevronDown, Database, Gauge, Home, Layers3, LogOut, MessageSquareQuote, Newspaper, Palette, Search, Settings2, Waypoints } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAgentChatStore } from '../../stores/agentChatStore';
@@ -31,9 +31,7 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'skills', labelKey: 'layout.nav.skills', to: '/skills', icon: Layers3 },
   { key: 'screening', labelKey: 'layout.nav.screening', to: '/screening', icon: Search },
   { key: 'portfolio', labelKey: 'layout.nav.portfolio', to: '/portfolio', icon: BriefcaseBusiness },
-  { key: 'decision-signals', labelKey: 'layout.nav.decisionSignals', to: '/decision-signals', icon: Activity },
   { key: 'backtest', labelKey: 'layout.nav.backtest', to: '/backtest', icon: BarChart3 },
-  { key: 'alerts', labelKey: 'layout.nav.alerts', to: '/alerts', icon: Bell },
   { key: 'intelligence', labelKey: 'layout.nav.intelligence', to: '/intelligence', icon: Newspaper },
   { key: 'data', labelKey: 'layout.nav.dataCenter', to: '/data', icon: Database },
   { key: 'usage', labelKey: 'layout.nav.usage', to: '/usage', icon: Gauge },
@@ -43,8 +41,8 @@ const NAV_ITEMS: NavItem[] = [
 
 const NAV_GROUPS = [
   { key: 'market', labelKey: 'layout.nav.group.market' as UiTextKey, icon: Search, items: ['intelligence', 'screening'] },
-  { key: 'research', labelKey: 'layout.nav.group.research' as UiTextKey, icon: Bot, items: ['chat', 'decision-signals', 'backtest', 'skills'] },
-  { key: 'monitor', labelKey: 'layout.nav.group.monitor' as UiTextKey, icon: BriefcaseBusiness, items: ['portfolio', 'alerts'] },
+  { key: 'research', labelKey: 'layout.nav.group.research' as UiTextKey, icon: Bot, items: ['chat', 'backtest', 'skills'] },
+  { key: 'monitor', labelKey: 'layout.nav.group.monitor' as UiTextKey, icon: BriefcaseBusiness, items: ['portfolio'] },
   { key: 'system', labelKey: 'layout.nav.group.system' as UiTextKey, icon: Settings2, items: ['appearance', 'settings', 'data', 'usage'] },
 ];
 

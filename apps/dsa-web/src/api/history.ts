@@ -15,6 +15,7 @@ import type { RunFlowSnapshot } from '../types/runFlow';
 // ============ API 接口 ============
 
 export interface GetHistoryListParams extends HistoryFilters {
+  excludeMarketReviews?: boolean;
   page?: number;
   limit?: number;
 }
@@ -32,11 +33,12 @@ export const historyApi = {
     params: GetHistoryListParams = {},
     options: GetHistoryListOptions = {},
   ): Promise<HistoryListResponse> => {
-    const { stockCode, reportType, startDate, endDate, page = 1, limit = 20 } = params;
+    const { stockCode, reportType, startDate, endDate, excludeMarketReviews, page = 1, limit = 20 } = params;
 
     const queryParams: Record<string, string | number> = { page, limit };
     if (stockCode) queryParams.stock_code = stockCode;
     if (reportType) queryParams.report_type = reportType;
+    if (excludeMarketReviews) queryParams.exclude_market_reviews = 1;
     if (startDate) queryParams.start_date = startDate;
     if (endDate) queryParams.end_date = endDate;
 

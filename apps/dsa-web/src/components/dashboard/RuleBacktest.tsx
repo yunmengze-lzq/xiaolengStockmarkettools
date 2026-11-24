@@ -1,10 +1,12 @@
+import { Link, useLocation } from 'react-router-dom';
+import { resolveQuoteSymbol } from '../../utils/quoteSymbol';
+import { ruleDays, rulePeriods, ruleShortPeriods, strategyDiscussionPrompt, validateStrategyDraft, type StrategyDraft } from '../../utils/strategyDraft';
 import { useEffect, useState } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { stocksApi, type StockBar } from '../../api/stocks';
 import { useUiLanguage } from '../../contexts/UiLanguageContext';
 
-type Rule = 'price-ma' | 'ma-cross' | 'breakout';
-type Settings = { symbol: string; rule: Rule | ''; days: number; period: number; short: number; fee: number };
+type Settings = Omit<StrategyDraft, 'rule'> & { rule: StrategyDraft['rule'] | '' };
 const defaults: Settings = { symbol: '', rule: '', days: 365, period: 20, short: 5, fee: 0.1 };
 const strategyNames = {
   'price-ma': ['价格突破均线', 'Price vs. moving average'],
@@ -64,13 +66,15 @@ function readSaved() {
 
 export function RuleBacktest() {
   const zh = useUiLanguage().language === 'zh';
-  const [settings, setSettings] = useState(() => readSaved()?.settings ?? defaults);
+  const { state } = useLocation();
+  const draft = validateStrategyDraft(state?.strategyDraft);
+  const [settings, setSettings] = useState(() => draft ?? readSaved()?.settings ?? defaults);
   const [result, setResult] = useState(() => readSaved()?.result ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const index = zh ? 0 : 1;
   const { rule, period, short, fee } = settings;
-  const valid = settings.symbol.trim() && rule && Number.isFinite(fee) && fee >= 0 && fee <= 5 && (rule !== 'ma-cross' || short < period);
+  const valid = validateStrategyDraft(settings);
   const descriptions = {
     'price-ma': zh ? '收盘高于指定均线时持仓，跌回均线时退出。' : 'Hold above the average and exit at or below it.',
     'ma-cross': zh ? '短均线高于长均线时持仓，反向时退出。' : 'Hold while the short average exceeds the long average.',
@@ -81,11 +85,11 @@ export function RuleBacktest() {
   async function run(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !valid) return;
-    const parameters = { ...settings, symbol: settings.symbol.trim().toUpperCase() };
+    const parameters = valid;
     setBusy(true);
     setError('');
     try {
-      const history = await stocksApi.getHistory(parameters.symbol, 'daily', parameters.days + parameters.period + 1);
+      const history = await stocksApi.getHistory(parameters.symbol, 'daily', parameters.days + Math.ceil((parameters.period + 2) * 7 / 5) + 14);
       const output = simulate(history.data, parameters);
       if (!output.curve.length) {
         setError(zh ? `收到 ${output.available} 根有效日线，当前策略至少需要 ${output.minimum} 根。` : `Received ${output.available} valid bars. This strategy needs ${output.minimum}.`);
@@ -108,17 +112,21 @@ export function RuleBacktest() {
     [zh ? '成交次数' : 'Executions', result.output.trades ?? 0],
   ] : [];
   return <section className="my-3 rounded-xl border border-border bg-card p-4 sm:p-5">
-    <h2 className="font-semibold">{zh ? '配置策略' : 'Configure strategy'}</h2>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="font-semibold">{zh ? '配置策略' : 'Configure strategy'}</h2>
+      <Link to="/chat?workflow=backtest" state={{ skillDraft: strategyDiscussionPrompt(resolveQuoteSymbol(settings.symbol) ?? '', zh) }} className="btn-secondary min-h-11">{zh ? '与 AI 讨论策略' : 'Discuss with AI'}</Link>
+    </div>
+    {draft && <p role="status" className="mt-2 text-sm text-secondary-text">{zh ? '已导入策略草稿。请核对参数，再手动运行。' : 'Draft imported. Review the inputs, then run it manually.'}</p>}
     <form className="mt-4 space-y-4" onSubmit={run}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-sm">{zh ? '回测标的' : 'Symbol'}<input required placeholder="SPY / AAPL / 600519" className={field} value={settings.symbol} onChange={e => setSettings({ ...settings, symbol: e.target.value })} /></label>
         <label className="text-sm">{zh ? '策略' : 'Strategy'}<select aria-label={zh ? '策略' : 'Strategy'} required className={field} value={rule} onChange={e => setSettings({ ...settings, rule: e.target.value as Settings['rule'] })}>
           <option value="">{zh ? '选择策略' : 'Choose a strategy'}</option>{Object.entries(strategyNames).map(([id, name]) => <option key={id} value={id}>{name[index]}</option>)}
         </select></label>
-        <label className="text-sm">{zh ? '回测区间' : 'Test window'}<select className={field} value={settings.days} onChange={e => setSettings({ ...settings, days: Number(e.target.value) })}>{[90,180,365,730].map(value => <option key={value} value={value}>{value} {zh ? '日' : 'days'}</option>)}</select></label>
+        <label className="text-sm">{zh ? '回测区间' : 'Test window'}<select className={field} value={settings.days} onChange={e => setSettings({ ...settings, days: Number(e.target.value) })}>{ruleDays.map(value => <option key={value} value={value}>{value} {zh ? '日' : 'days'}</option>)}</select></label>
         <label className="text-sm">{zh ? '单边成本 (%)' : 'Cost per side (%)'}<input className={field} type="number" required min={0} max={5} step={0.01} value={Number.isFinite(fee) ? fee : ''} onChange={e => setSettings({ ...settings, fee: e.target.valueAsNumber })} /></label>
-        {rule && <label className="text-sm">{rule === 'breakout' ? (zh ? '区间长度' : 'Channel length') : (zh ? '均线周期' : 'MA length')}<select className={field} value={period} onChange={e => setSettings({ ...settings, period: Number(e.target.value) })}>{[5,10,20,30,60,120].map(value => <option key={value}>{value}</option>)}</select></label>}
-        {rule === 'ma-cross' && <label className="text-sm">{zh ? '短均线周期' : 'Short MA'}<select className={field} value={short} onChange={e => setSettings({ ...settings, short: Number(e.target.value) })}>{[3,5,10,20,30].map(value => <option key={value}>{value}</option>)}</select></label>}
+        {rule && <label className="text-sm">{rule === 'breakout' ? (zh ? '区间长度' : 'Channel length') : (zh ? '均线周期' : 'MA length')}<select className={field} value={period} onChange={e => setSettings({ ...settings, period: Number(e.target.value) })}>{rulePeriods.map(value => <option key={value}>{value}</option>)}</select></label>}
+        {rule === 'ma-cross' && <label className="text-sm">{zh ? '短均线周期' : 'Short MA'}<select className={field} value={short} onChange={e => setSettings({ ...settings, short: Number(e.target.value) })}>{ruleShortPeriods.map(value => <option key={value}>{value}</option>)}</select></label>}
       </div>
       {rule && <p className="text-sm leading-6 text-secondary-text">{descriptions[rule]} {zh ? '收盘确认信号，下一交易日开盘成交。' : 'Signals use the close and execute at the next open.'}</p>}
       {rule === 'ma-cross' && short >= period && <p className="text-sm text-danger">{zh ? '短均线周期必须小于长均线。' : 'The short MA must be smaller.'}</p>}

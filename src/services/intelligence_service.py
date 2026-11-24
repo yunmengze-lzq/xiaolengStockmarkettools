@@ -41,7 +41,8 @@ _DNS_GUARD_LOCK = threading.Lock()
 # Query only these fixed DNS names and connect only to validated public A records.
 _PUBLISHER_HOSTS = frozenset({
     "www.federalreserve.gov", "www.sec.gov", "www.marketwatch.com",
-    "feeds.bloomberg.com", "newsnow.busiyi.world", "news.google.com", "feeds.content.dowjones.io", "www.chinanews.com.cn",
+    "feeds.bloomberg.com", "www.bloomberg.com", "nvidianews.nvidia.com", "newsnow.busiyi.world",
+    "news.google.com", "feeds.content.dowjones.io", "www.chinanews.com.cn",
 })
 _PROXY_ADDRESS_POOL = ipaddress.ip_network("198.18.0.0/15")
 _PUBLISHER_DNS_CACHE: dict[str, tuple[float, tuple[str, ...]]] = {}

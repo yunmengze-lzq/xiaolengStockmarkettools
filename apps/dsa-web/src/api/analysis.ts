@@ -106,6 +106,8 @@ export const analysisApi = {
       {
         send_notification: data.sendNotification ?? true,
         report_language: data.reportLanguage,
+        ...(data.approach !== undefined && { approach: data.approach }),
+        ...(data.indicators !== undefined && { indicators: data.indicators }),
         ...(data.regions !== undefined && { region: serializeMarketReviewRegions(data.regions) }),
       },
       {

@@ -459,6 +459,24 @@ class AnalysisApiContractTestCase(unittest.TestCase):
         self.assertEqual(run_market_review.call_args.kwargs["override_region"], "jp,kr")
         self.assertEqual(config.market_review_region, "cn")
 
+    def test_market_review_passes_selected_evidence_to_background_runner(self) -> None:
+        if analysis_endpoint_module is None:
+            self.skipTest("analysis endpoint helpers unavailable in this environment")
+        queue = MagicMock()
+        queue.submit_background_task.return_value = SimpleNamespace(task_id="test-task")
+        request = analysis_endpoint_module.MarketReviewRequest(
+            send_notification=False, approach="events", indicators=[]
+        )
+        config = SimpleNamespace(market_review_region="cn")
+        with patch.object(analysis_endpoint_module, "_try_acquire_market_review_lock", return_value=object()), patch.object(
+            analysis_endpoint_module, "get_task_queue", return_value=queue
+        ), patch.object(analysis_endpoint_module, "_run_market_review_background") as runner:
+            trigger_market_review(request=request, config=config)
+            queue.submit_background_task.call_args.args[0]()
+        assert runner.call_args.kwargs["approach"] == "events"
+        assert runner.call_args.kwargs["indicators"] == []
+        assert runner.call_args.args == (False,)
+
     def test_market_review_background_uses_runtime_region_when_request_omits_override(self) -> None:
         if analysis_endpoint_module is None:
             self.skipTest("analysis endpoint helpers unavailable in this environment")

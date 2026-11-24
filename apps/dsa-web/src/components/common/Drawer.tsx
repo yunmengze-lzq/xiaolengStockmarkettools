@@ -14,6 +14,7 @@ interface DrawerProps {
   zIndex?: number;
   side?: 'left' | 'right';
   backdropClassName?: string;
+  contentClassName?: string;
 }
 
 /**
@@ -28,6 +29,7 @@ export const Drawer: React.FC<DrawerProps> = ({
   zIndex = 50,
   side = 'right',
   backdropClassName,
+  contentClassName = 'p-6',
 }) => {
   const { t } = useUiLanguage();
   // Close the drawer when Escape is pressed.
@@ -71,6 +73,7 @@ export const Drawer: React.FC<DrawerProps> = ({
         className={cn(
           'absolute inset-0 bg-background/80 backdrop-blur-sm transition-opacity duration-300',
           backdropClassName,
+  contentClassName = 'p-6',
         )}
         onClick={onClose}
       />
@@ -104,7 +107,7 @@ export const Drawer: React.FC<DrawerProps> = ({
               </svg>
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className={cn('min-h-0 flex-1 overflow-y-auto', contentClassName)}>
             {children}
           </div>
         </div>

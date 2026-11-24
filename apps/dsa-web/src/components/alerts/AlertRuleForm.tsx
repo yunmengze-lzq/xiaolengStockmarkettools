@@ -104,6 +104,7 @@ const MARKET_LIGHT_STATUS_OPTIONS: Array<{ value: MarketLightStatus; label: stri
 const MAX_REQUESTED_DAYS = 365;
 
 interface AlertRuleFormProps {
+  initialSymbol?: string;
   onSubmit: (payload: AlertRuleCreateRequest) => Promise<boolean | void> | boolean | void;
   isSubmitting?: boolean;
 }
@@ -126,12 +127,12 @@ function optionsForScope(scope: AlertTargetScope, language: UiLanguage) {
   return scope === 'portfolio_account' ? ALERT_PORTFOLIO_TYPE_OPTIONS[language] : ALERT_SYMBOL_TYPE_OPTIONS[language];
 }
 
-export const AlertRuleForm: React.FC<AlertRuleFormProps> = ({ onSubmit, isSubmitting = false }) => {
+export const AlertRuleForm: React.FC<AlertRuleFormProps> = ({ onSubmit, isSubmitting = false, initialSymbol = '' }) => {
   const { language } = useUiLanguage();
   const text = ALERT_FORM_TEXT[language];
   const [name, setName] = useState('');
   const [targetScope, setTargetScope] = useState<AlertTargetScope>('single_symbol');
-  const [target, setTarget] = useState('');
+  const [target, setTarget] = useState(initialSymbol);
   const [portfolioTarget, setPortfolioTarget] = useState('all');
   const [marketRegion, setMarketRegion] = useState<MarketRegion>('cn');
   const [accounts, setAccounts] = useState<PortfolioAccountItem[]>([]);
@@ -161,7 +162,7 @@ export const AlertRuleForm: React.FC<AlertRuleFormProps> = ({ onSubmit, isSubmit
   const [skills, setSkills] = useState<SkillInfo[]>([]);
   const [roleId, setRoleId] = useState('risk');
   const [skillId, setSkillId] = useState(() => new URLSearchParams(location.search).get('skill') || '');
-  const [draftSymbol, setDraftSymbol] = useState('');
+  const [draftSymbol, setDraftSymbol] = useState(initialSymbol);
   const [intent, setIntent] = useState('');
   const [generating, setGenerating] = useState(false);
   const [feedback, setFeedback] = useState('');

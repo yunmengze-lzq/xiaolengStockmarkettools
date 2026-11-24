@@ -255,6 +255,7 @@ class HistoryService:
         limit: int = 20,
         include_ambiguous_numeric_aliases: bool = True,
         market_hint: Optional[str] = None,
+        exclude_market_reviews: bool = False,
     ) -> Dict[str, Any]:
         """
         Get history analysis list.
@@ -311,7 +312,8 @@ class HistoryService:
                 start_date=start_dt,
                 end_date=end_dt,
                 offset=offset,
-                limit=limit
+                limit=limit,
+                **({"exclude_market_reviews": True} if exclude_market_reviews else {}),
             )
             
             # Convert to response format

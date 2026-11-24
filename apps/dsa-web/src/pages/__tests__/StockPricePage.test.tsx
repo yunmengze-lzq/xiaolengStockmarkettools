@@ -21,14 +21,15 @@ describe('StockPricePage', () => {
     render(<MemoryRouter initialEntries={['/stocks/AAPL']}><Routes><Route path="/stocks/:stockCode" element={<StockPricePage />} /></Routes></MemoryRouter>);
 
     expect(await screen.findByText('Apple Inc.')).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('实时行情暂不可用');
+    expect(await screen.findByText(/最新报价暂缺，可刷新重试/)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /AAPL 日线收盘价走势/ })).toBeInTheDocument();
     expect(api.getHistory).toHaveBeenCalledWith('AAPL', 'daily', 270);
 
     fireEvent.click(screen.getByRole('button', { name: '周线' }));
-    expect(screen.getByRole('img', { name: /AAPL 周线收盘价走势/ })).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: /AAPL 周线收盘价走势/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '月线' }));
-    expect(screen.getByRole('img', { name: /1 个数据点/ })).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: /AAPL 月线收盘价走势，1 个数据点/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/逐期行情与技术指标/));
     expect(screen.getByText('2,100')).toBeInTheDocument();
     await waitFor(() => expect(api.getHistory).toHaveBeenCalledWith('AAPL', 'daily', 1825));
     expect(api.getQuote).toHaveBeenCalledTimes(1);

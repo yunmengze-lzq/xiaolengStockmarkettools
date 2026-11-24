@@ -237,7 +237,8 @@ def get_history_list(
     end_date: Optional[str] = Query(None, description="结束日期 (YYYY-MM-DD)"),
     page: int = Query(1, ge=1, description="页码（从 1 开始）"),
     limit: int = Query(20, ge=1, le=100, description="每页数量"),
-    db_manager: DatabaseManager = Depends(get_database_manager)
+    db_manager: DatabaseManager = Depends(get_database_manager),
+    exclude_market_reviews: bool = Query(False, description="排除大盘复盘"),
 ) -> HistoryListResponse:
     """
     获取历史分析列表
@@ -266,7 +267,8 @@ def get_history_list(
             start_date=start_date,
             end_date=end_date,
             page=page,
-            limit=limit
+            limit=limit,
+            **({"exclude_market_reviews": True} if exclude_market_reviews is True else {}),
         )
         
         # 转换为响应模型

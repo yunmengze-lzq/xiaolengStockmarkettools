@@ -168,6 +168,8 @@ def _run_market_review_background(
     lock_token: Optional[_MarketReviewExecutionLock] = None,
     config: Optional[Config] = None,
     query_id: Optional[str] = None,
+    approach=None,
+    indicators=None,
 ) -> Dict[str, Any]:
     """Run market review after the API response has been accepted."""
     from src.core.market_review import run_market_review
@@ -185,6 +187,8 @@ def _run_market_review_background(
             "return_structured": True,
             "trigger_source": "api",
         }
+        if approach is not None or indicators is not None:
+            review_kwargs.update(approach=approach, indicators=indicators)
         if query_id:
             review_kwargs["query_id"] = query_id
         logger.info(
@@ -696,6 +700,8 @@ def trigger_market_review(
                 lock_token=lock_token,
                 config=runtime_config,
                 query_id=task_id,
+                **({"approach": request.approach, "indicators": request.indicators}
+                   if request.approach is not None or request.indicators is not None else {}),
             ),
             stock_code="market_review",
             stock_name="大盘复盘",

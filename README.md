@@ -7,7 +7,7 @@
 | 版本 | 使用方式 |
 | --- | --- |
 | 网页版 | 启动 Python 服务后，在浏览器打开工作台。适合在电脑上看图、研究和配置。 |
-| Android 独立版 | [下载 Android APK](https://github.com/yunmengze-lzq/xiaolengStockmarkettools/releases/tag/android-v0.2.0) · [安装与构建说明](apps/dsa-android/README.md)。支持 Android 11 及以上的 ARM64 设备。 |
+| Android 独立版 | [下载 Android APK](https://github.com/yunmengze-lzq/xiaolengStockmarkettools/releases/tag/android-v0.2.3) · [安装与构建说明](apps/dsa-android/README.md)。支持 Android 11 及以上的 ARM64 设备。 |
 | 桌面版 | [Electron 工程](apps/dsa-desktop) 与网页端共用工作台和后端。 |
 
 Android 内置同一套 React 界面、FastAPI 后端、行情适配器和新闻订阅，安装后直接打开即可使用。设置、持仓和历史记录保存在手机应用的私有目录。行情、新闻、模型和通知仍通过互联网访问相应服务。模型和其他需要授权的服务在「接入与配置」中填自己的 API 密钥。

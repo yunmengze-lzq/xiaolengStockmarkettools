@@ -541,8 +541,8 @@ class StockAnalysisPipeline:
             # Step 2: 获取筹码分布 - 使用统一入口，带熔断保护
             # 指数目标跳过筹码分布（INDEX_SKIP_MODULES 能力矩阵）
             chip_data = None
-            if is_index and "chip_distribution" in INDEX_SKIP_MODULES:
-                logger.debug(f"{stock_name}({code}) 指数目标跳过筹码分布")
+            if market == "us" or (is_index and "chip_distribution" in INDEX_SKIP_MODULES):
+                logger.debug(f"{stock_name}({code}) 当前标的不适用筹码分布")
             else:
                 try:
                     chip_data = self.fetcher_manager.get_chip_distribution(code)

@@ -26,7 +26,7 @@ import { useUiLanguage } from '../../contexts/UiLanguageContext';
 import type { UiTextKey, UiTextParams } from '../../i18n/uiText';
 import { isWatchlistRowPendingAnalysis } from './watchlistRowState';
 
-export type HomeWorkspaceTab = 'watchlist' | 'today' | 'history';
+export type HomeWorkspaceTab = 'watchlist' | 'today' | 'history' | 'stocks';
 export type WatchlistAnalyzeMode = 'all' | 'pending';
 
 export interface HomeWatchlistRow {
@@ -99,6 +99,7 @@ interface HomeStockWorkspaceProps {
   selectedAssetType?: AssetAwareAssetType | null;
   selectedRecordId?: number;
   onHistoryItemClick: (recordId: number) => void;
+  archive?: React.ReactNode;
   onDeleteStock?: (stockCode: string) => Promise<void> | void;
   isDeleting?: boolean;
   className?: string;
@@ -408,11 +409,12 @@ export const HomeStockWorkspace: React.FC<HomeStockWorkspaceProps> = ({
   selectedAssetType,
   selectedRecordId,
   onHistoryItemClick,
+  archive,
   onDeleteStock,
   isDeleting = false,
   className = '',
 }) => {
-  const { t } = useUiLanguage();
+  const { language, t } = useUiLanguage();
   const [draftCode, setDraftCode] = useState('');
   // PR #2312: the notice carries the *triggering row's own* identity
   // (code + assetType). Reusing the candidate row's assetType for the notice
@@ -424,9 +426,10 @@ export const HomeStockWorkspace: React.FC<HomeStockWorkspaceProps> = ({
   const isTodayStatusUnavailable = watchlistRows.some((row) => row.isTodayStatusLoading || row.isTodayStatusUnknown);
   const topTodayItem = todayItems[0];
   const tabs: Array<{ key: HomeWorkspaceTab; label: string }> = [
-    { key: 'history', label: t('watchlist.tabHistory') },
     { key: 'watchlist', label: t('watchlist.tabWatchlist') },
-    { key: 'today', label: t('watchlist.tabToday') },
+    { key: 'today', label: language === 'zh' ? '今日任务' : 'Today' },
+    { key: 'history', label: language === 'zh' ? '历史报告' : 'Report history' },
+    { key: 'stocks', label: language === 'zh' ? '个股栏' : 'By stock' },
   ];
 
   const statusClassName = useMemo(() => {
@@ -475,7 +478,7 @@ export const HomeStockWorkspace: React.FC<HomeStockWorkspaceProps> = ({
   };
 
   const renderTabs = (
-    <div className="grid grid-cols-3 gap-1 rounded-xl border border-subtle bg-base/40 p-1">
+    <div className="grid grid-cols-4 gap-1 rounded-xl border border-border bg-background p-1">
       {tabs.map((tab) => {
         const selected = activeTab === tab.key;
         return (
@@ -483,8 +486,8 @@ export const HomeStockWorkspace: React.FC<HomeStockWorkspaceProps> = ({
             key={tab.key}
             type="button"
             aria-pressed={selected}
-            className={`h-8 rounded-lg px-2 text-xs font-medium transition-colors ${
-              selected ? 'bg-primary/15 text-primary shadow-inner' : 'text-secondary-text hover:bg-hover hover:text-foreground'
+            className={`min-h-11 rounded-lg px-0.5 text-xs font-medium transition-colors sm:px-2 ${
+              selected ? 'bg-card font-semibold text-primary shadow-sm' : 'text-secondary-text hover:bg-hover hover:text-foreground'
             }`}
             onClick={() => {
               setWorkspaceNotice(null);
@@ -498,23 +501,22 @@ export const HomeStockWorkspace: React.FC<HomeStockWorkspaceProps> = ({
     </div>
   );
 
-  if (activeTab === 'history') {
+  if (activeTab === 'history' || activeTab === 'stocks') {
     return (
-      <div
-        data-testid="home-stock-workspace"
-        className={`home-stock-scroll-shell flex min-h-0 flex-1 flex-col gap-2 ${className}`}
-      >
+      <div data-testid="home-stock-workspace" className={`flex min-h-0 flex-1 flex-col gap-2 ${className}`}>
         {renderTabs}
-        <StockBar
-          items={historyItems}
-          isLoading={isLoadingHistory}
-          selectedStockCode={selectedStockCode}
-          selectedRecordId={selectedRecordId}
-          onItemClick={onHistoryItemClick}
-          onDeleteStock={onDeleteStock}
-          isDeleting={isDeleting}
-          className="flex-1"
-        />
+        {activeTab === 'history'
+          ? <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2">{archive}</div>
+          : <StockBar
+            items={historyItems}
+            isLoading={isLoadingHistory}
+            selectedStockCode={selectedStockCode}
+            selectedRecordId={selectedRecordId}
+            onItemClick={onHistoryItemClick}
+            onDeleteStock={onDeleteStock}
+            isDeleting={isDeleting}
+            className="flex-1"
+          />}
       </div>
     );
   }

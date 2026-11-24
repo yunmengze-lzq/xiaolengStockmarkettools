@@ -25,6 +25,8 @@ export type StockQuote = {
   change: number | null;
   changePercent: number | null;
   updateTime: string | null;
+  source?: string | null;
+  fetchedAt?: string | null;
 };
 
 export type ExtractItem = {

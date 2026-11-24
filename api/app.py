@@ -289,16 +289,15 @@ async def app_lifespan(app: FastAPI):
     app.state.system_config_service = SystemConfigService(
         runtime_scheduler=app.state.runtime_scheduler_service,
     )
-    _schedule_stock_index_background_refresh(app, "startup")
-    # 名称解析器的 AkShare 缓存预热：命中磁盘缓存则零网络加载，否则发起
-    # 后台单飞拉取。把冷启动等待从首个用户请求挪到进程启动窗口。
-    from src.services.name_to_code_resolver import warmup_akshare_cache
-
-    warmup_akshare_cache()
+    if os.getenv("DSA_ANDROID_RUNTIME") != "1":
+        _schedule_stock_index_background_refresh(app, "startup")
+        # The Android build uses its bundled index and does not ship AkShare.
+        from src.services.name_to_code_resolver import warmup_akshare_cache
+        warmup_akshare_cache()
     brief_task = None
     if os.getenv("MARKET_NEWS_BRIEFS_ENABLED", "").lower() == "true":
         from src.services.market_news_briefs import poll_briefs
-        brief_task = asyncio.create_task(poll_briefs())
+        brief_task = asyncio.create_task(poll_briefs(initial_delay=2 if os.getenv("DSA_ANDROID_RUNTIME") == "1" else 0))
     try:
         yield
     finally:

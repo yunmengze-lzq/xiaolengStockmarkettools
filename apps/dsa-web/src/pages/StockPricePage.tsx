@@ -71,14 +71,26 @@ export function PriceWorkspace({ stockCode, embedded = false, supplied }: { stoc
   const requestVersion = useRef(0);
 
   const historyDays = period === 'monthly' ? 1825 : period === 'weekly' ? Math.max(540, days + 450) : Math.max(180, days + 90);
+  const [quoteReload, setQuoteReload] = useState(0);
   useEffect(() => {
     if (!stockCode || supplied) return;
-    let active = true;
-    void stocksApi.getQuote(stockCode).then(next => {
-      if (active) { setQuote(next); setQuoteUnavailable(false); }
-    }).catch(() => { if (active) { setQuote(null); setQuoteUnavailable(true); } });
-    return () => { active = false; };
-  }, [stockCode, supplied]);
+    let active = true, pending = false;
+    async function refresh() {
+      if (pending || document.visibilityState === 'hidden') return;
+      pending = true;
+      try {
+        const next = await stocksApi.getQuote(stockCode);
+        if (active) { setQuote(next); setQuoteUnavailable(false); }
+      } catch {
+        if (active) setQuoteUnavailable(true);
+      } finally {
+        pending = false;
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 120_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [stockCode, supplied, quoteReload]);
   const load = useCallback(async () => {
     if (!stockCode || supplied) return;
     const version = ++requestVersion.current;
@@ -86,10 +98,10 @@ export function PriceWorkspace({ stockCode, embedded = false, supplied }: { stoc
     setError('');
     try {
       const nextHistory = await stocksApi.getHistory(stockCode, 'daily', historyDays);
+      if (!nextHistory.data.length) throw new Error('Empty price history');
       if (version === requestVersion.current) setHistory(nextHistory);
     } catch {
       if (version === requestVersion.current) {
-        setHistory(null);
         setError(zh ? '历史行情获取失败。请检查代码、数据源或重试。' : 'Could not load price history. Check the symbol or data source and retry.');
       }
     } finally {
@@ -149,26 +161,28 @@ export function PriceWorkspace({ stockCode, embedded = false, supplied }: { stoc
   const rising = change !== null && change >= 0;
   const periodLabels: Record<Period, string> = zh ? { daily: '日线', weekly: '周线', monthly: '月线' } : { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
 
-  return <div className="space-y-5 pb-8">
-    <header className="rounded-2xl border border-border bg-card px-5 py-5 sm:px-7 sm:py-6">
+  return <div className="space-y-2 pb-4 sm:space-y-5 sm:pb-8">
+    <header className="rounded-2xl border border-border bg-card px-2.5 py-2.5 sm:px-7 sm:py-6">
       {!embedded && <Link to="/" className="inline-flex min-h-10 items-center gap-2 text-xs text-secondary-text hover:text-foreground"><ArrowLeft className="h-4 w-4" />{zh ? '返回股票工作台' : 'Back to stock workspace'}</Link>}
-      <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
-        <div><h1 className="mt-2 text-2xl font-semibold text-foreground sm:text-3xl">{supplied?.name || history?.stockName || quote?.stockName || stockCode}</h1><p className="mt-1 text-xs text-secondary-text">{stockCode}{bars.length ? ` · ${bars[0].date} – ${last?.date} · ${bars.length} ${zh ? '根' : 'bars'}` : ''}{history?.source ? ` · ${history.source}` : ''}</p></div>
-        {supplied ? <div className="text-right"><strong className="text-2xl tabular-nums">{numberText(latest?.close)} {supplied.unit}</strong><p className="text-xs text-secondary-text">{latest?.date} · {supplied.source}</p></div> : (<div className="text-left sm:text-right"><p className="text-2xl font-semibold tabular-nums text-foreground">{numberText(quote?.currentPrice || last?.close)}</p><p className={`mt-1 text-sm tabular-nums ${typeof quote?.changePercent === 'number' ? ((quote.changePercent >= 0) === redUp ? 'text-red-500' : 'text-emerald-500') : 'text-muted-text'}`}>{typeof quote?.changePercent === 'number' ? `${quote.changePercent >= 0 ? '+' : ''}${numberText(quote.changePercent)}%` : (last ? (zh ? '最近收盘' : 'Last close') : (zh ? '实时报价暂缺' : 'Quote unavailable'))}</p><p className="mt-1 text-[11px] text-muted-text">{quote?.updateTime ? `${zh ? '报价时间' : 'Quote time'} ${quoteTimeText(quote.updateTime, language)}` : (last?.date || '')}</p></div>)}
+      <div className="flex flex-wrap items-end justify-between gap-2 sm:mt-3 sm:gap-4">
+        <div><h1 className="text-xl font-semibold sm:mt-2 text-foreground sm:text-3xl">{supplied?.name || history?.stockName || quote?.stockName || stockCode}</h1><p className="mt-1 text-xs text-secondary-text">{stockCode}{bars.length ? ` · ${bars[0].date} – ${last?.date} · ${bars.length} ${zh ? '根' : 'bars'}` : ''}{history?.source ? ` · ${history.source}` : ''}</p></div>
+        {supplied ? <div className="text-right"><strong className="text-2xl tabular-nums">{numberText(latest?.close)} {supplied.unit}</strong><p className="text-xs text-secondary-text">{latest?.date} · {supplied.source}</p></div> : (<div className="text-left sm:text-right"><p className="text-2xl font-semibold tabular-nums text-foreground">{numberText(quote?.currentPrice || last?.close)}</p><p className={`mt-1 text-sm tabular-nums ${typeof quote?.changePercent === 'number' ? ((quote.changePercent >= 0) === redUp ? 'text-red-500' : 'text-emerald-500') : 'text-muted-text'}`}>{typeof quote?.changePercent === 'number' ? `${quote.changePercent >= 0 ? '+' : ''}${numberText(quote.changePercent)}%` : (quote ? (zh ? '上游未提供涨跌' : 'Change unavailable') : last ? (zh ? '最近一根日线收盘' : 'Last available close') : (zh ? '最新报价暂缺' : 'Quote unavailable'))}</p><p className="mt-1 text-[11px] text-muted-text">{quote?.updateTime ? `${zh ? '报价时间' : 'Quote time'} ${quoteTimeText(quote.updateTime, language)}` : (quote ? (zh ? '上游未提供报价时间' : 'Provider did not supply a quote time') : (last?.date || ''))}</p></div>)}
       </div>
     </header>
 
     <section className="overflow-hidden rounded-2xl border border-border bg-card" aria-label={zh ? '价格图表' : 'Price chart'}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-4 py-4 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-2.5 py-2 sm:px-6 sm:py-4">
         <div><h2 className="text-sm font-semibold text-foreground">{zh ? '价格与成交量' : 'Price and volume'}</h2></div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-lg border border-border p-0.5" role="group" aria-label={zh ? 'K 线周期' : 'Bar period'}>{(['daily', 'weekly', 'monthly'] as const).map((value) => <button key={value} type="button" onClick={() => setPeriod(value)} aria-pressed={period === value} className={`min-h-9 rounded-md px-3 text-xs ${period === value ? 'bg-[hsl(var(--primary)/0.13)] text-[hsl(var(--primary))]' : 'text-secondary-text hover:bg-hover'}`}>{periodLabels[value]}</button>)}</div>
-          {!supplied && <button type="button" onClick={() => void load()} aria-label={zh ? '刷新行情' : 'Refresh prices'} className="flex h-10 w-10 items-center justify-center rounded-lg border border-border text-secondary-text hover:bg-hover hover:text-foreground"><RefreshCw className="h-4 w-4" /></button>}
+          {!supplied && <button type="button" onClick={() => { setQuoteReload(value => value + 1); void load(); }} aria-label={zh ? '刷新行情' : 'Refresh prices'} className="flex h-10 w-10 items-center justify-center rounded-lg border border-border text-secondary-text hover:bg-hover hover:text-foreground"><RefreshCw className="h-4 w-4" /></button>}
         </div>
       </div>
-      <div className="flex flex-wrap gap-1.5 border-b border-border/70 px-4 py-3 sm:px-6" role="group" aria-label={zh ? '历史范围' : 'History range'}>{WINDOWS.map((value) => <button key={value} type="button" onClick={() => setDays(value)} aria-pressed={days === value} className={`min-h-9 rounded-lg px-3 text-xs ${days === value ? 'bg-hover font-semibold text-foreground' : 'text-secondary-text hover:bg-hover'}`}>{value}{zh ? '天' : 'd'}</button>)}</div>
-      {(error || quoteUnavailable) && <p role="alert" className="mx-4 mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-foreground sm:mx-6">{error || (zh ? '实时行情暂不可用，以下仅显示历史数据。' : 'Live quote unavailable; showing historical data only.')}</p>}
-      <details className="border-b border-border/70 px-4 sm:px-6">
+      <div className="flex flex-wrap gap-1 border-b border-border/70 px-2.5 py-1 sm:px-6 sm:py-3" role="group" aria-label={zh ? '历史范围' : 'History range'}>{WINDOWS.map((value) => <button key={value} type="button" onClick={() => setDays(value)} aria-pressed={days === value} className={`min-h-9 rounded-lg px-3 text-xs ${days === value ? 'bg-hover font-semibold text-foreground' : 'text-secondary-text hover:bg-hover'}`}>{value}{zh ? '天' : 'd'}</button>)}</div>
+      {!supplied && quote?.source && <p className="px-2.5 pt-2 text-[11px] leading-5 text-secondary-text sm:px-6">{zh ? '报价来源' : 'Quote source'}：{({ yahoo_chart: 'Yahoo Finance', yfinance: 'Yahoo Finance', stooq: 'Stooq' } as Record<string,string>)[quote.source] ?? quote.source}{zh ? ' · 供应商报价可能延迟' : ' · provider quotes may be delayed'}</p>}
+      {(error || quoteUnavailable) && <p role="status" className="mx-2.5 mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-xs text-foreground sm:mx-6">{error || (quote ? (zh ? '刷新失败，保留上一次报价。' : 'Refresh failed; keeping the last quote.') : (zh ? '最新报价暂缺，可刷新重试。历史 K 线独立查询。' : 'Latest quote unavailable. Retry with Refresh. Price history loads separately.'))} <Link to={`/data?symbol=${encodeURIComponent(stockCode)}#quote-check`} className="ml-1 font-medium underline">{zh ? '检查数据' : 'Check data'}</Link></p>}
+
+      <details className="border-b border-border/70 px-2.5 sm:px-6">
         <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">{zh ? '图型与指标设置' : 'Chart and indicators'} <span className="text-xs text-secondary-text">{candles ? (zh ? '蜡烛图' : 'Candles') : (zh ? '折线' : 'Line')}{maPeriod ? ` · MA${maPeriod}` : ''}{bands ? ' · BOLL' : ''}{nine ? (zh ? ' · 九转' : ' · Nine-count') : ''}</span></summary>
         <div className="flex flex-wrap gap-x-4 px-1 text-sm">
         <label className="flex min-h-11 items-center gap-2">{zh ? '图型' : 'Chart'}<select aria-label={zh ? '图型' : 'Chart type'} className="rounded border border-border bg-card p-1" value={candles ? 'candles' : 'line'} onChange={e => { setCandles(e.target.value === 'candles'); localStorage.setItem('price.chart.type', e.target.value); }}><option value="candles">{zh ? '蜡烛图' : 'Candles'}</option><option value="line">{zh ? '收盘折线' : 'Close line'}</option></select></label>
@@ -184,17 +198,17 @@ export function PriceWorkspace({ stockCode, embedded = false, supplied }: { stoc
       </div>
       </details>
       {!loading && bars.length > 0 && bars.length < Math.max(maPeriod, bands ? bollPeriod : 0, nine ? lag + 9 : 0) && <p className="px-5 py-2 text-xs text-secondary-text">{zh ? `当前有 ${bars.length} 根${periodLabels[period]}。MA 需 ${maPeriod} 根，BOLL 需 ${bollPeriod} 根，九转至少需 ${lag+9} 根。可缩短周期或切换到日线。` : `Available bars: ${bars.length}. MA needs ${maPeriod}, bands ${bollPeriod}, and setup ${lag+9}. Use a shorter period or daily bars.`}</p>}
-      {loading ? <div className="flex h-[330px] items-center justify-center text-sm text-secondary-text">{zh ? '正在加载行情…' : 'Loading prices…'}</div> : bars.length === 0 ? <div className="flex h-[330px] items-center justify-center text-sm text-secondary-text">{zh ? '所选周期暂无可用历史行情' : 'No historical prices for this period'}</div> : <div className="w-full px-2 py-5 sm:px-5" role="img" aria-label={zh ? `${stockCode} ${periodLabels[period]}收盘价走势，${plotted.length} 个数据点` : `${stockCode} ${periodLabels[period]} closing price trend, ${plotted.length} data points`}>
+      {loading ? <div className="flex h-52 sm:h-[330px] items-center justify-center text-sm text-secondary-text">{zh ? '正在加载行情…' : 'Loading prices…'}</div> : bars.length === 0 ? <div className="flex h-52 sm:h-[330px] items-center justify-center text-sm text-secondary-text">{zh ? '所选周期暂无可用历史行情' : 'No historical prices for this period'}</div> : <div className="w-full px-1 py-2.5 sm:px-5 sm:py-5" role="img" aria-label={zh ? `${stockCode} ${periodLabels[period]}收盘价走势，${plotted.length} 个数据点` : `${stockCode} ${periodLabels[period]} closing price trend, ${plotted.length} data points`}>
         <PriceTerminal bars={plotted} candles={candles} redUp={redUp} bands={bands} maPeriod={maPeriod} nine={nine} zh={zh} />
       </div>}
-      <div className="grid grid-cols-2 gap-3 border-t border-border/70 px-4 py-4 sm:grid-cols-4 sm:px-6">
+      <div className="grid grid-cols-2 gap-3 border-t border-border/70 px-2.5 py-2.5 sm:grid-cols-4 sm:px-6">
         <div><p className="text-xs text-muted-text">{zh ? '区间起点' : 'Start close'}</p><p className="mt-1 text-base font-semibold tabular-nums text-foreground">{numberText(first?.close)}</p></div>
         <div><p className="text-xs text-muted-text">{zh ? '区间终点' : 'End close'}</p><p className="mt-1 text-base font-semibold tabular-nums text-foreground">{numberText(last?.close)}</p></div>
         <div><p className="text-xs text-muted-text">{zh ? '区间高 / 低' : 'High / low'}</p><p className="mt-1 text-base font-semibold tabular-nums text-foreground">{numberText(high)} / {numberText(low)}</p></div>
         <div><p className="text-xs text-muted-text">{zh ? '区间变化' : 'Period change'}</p><p className={`mt-1 flex items-center gap-1 text-base font-semibold tabular-nums ${change === null ? 'text-foreground' : rising === redUp ? 'text-red-500' : 'text-emerald-500'}`}>{change === null ? null : rising ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}{change === null ? '—' : `${change >= 0 ? '+' : ''}${numberText(change)}${yieldChart ? ' bp' : '%'}`}</p></div>
       </div>
     </section>
-  {plotted.length > 0 && !loading && <details className="rounded-2xl border border-border bg-card p-5">
+  {plotted.length > 0 && !loading && <details className="rounded-2xl border border-border bg-card p-2.5 sm:p-5">
       <summary className="cursor-pointer font-semibold">{zh ? '逐期行情与技术指标' : 'Price and indicator ledger'} · {plotted.length}</summary>
   {drawdown.length > 1 && !loading && <AnalyticFigure timeline title={zh ? '区间回撤' : 'Drawdown from closing peak'} unit="%" scope={zh ? `按所选周期收盘价计算，区间最深回撤 ${numberText(Math.min(...drawdown.map(row => row.value)))}%。回到 0% 表示收复区间收盘高点。` : 'Percentage below the running closing high over the selected observations.'} rows={drawdown} />}
   {latest?.mid && !loading ? <p className="rounded-xl border border-border bg-card px-5 py-3 text-sm leading-6 text-secondary-text">

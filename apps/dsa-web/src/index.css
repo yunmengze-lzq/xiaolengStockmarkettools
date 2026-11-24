@@ -3038,3 +3038,14 @@ textarea {
 }
 
 .workspace-shell { background-image: var(--workspace-gradient); }
+
+
+@media (max-width: 639px) {
+  .workspace-shell .portfolio-page { min-width: 0; }
+  .workspace-shell .portfolio-page :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  .workspace-shell .portfolio-page details { padding-inline: 0.625rem; }
+  .workspace-shell .chat-message-actions { position: static; justify-content: flex-end; margin-bottom: 0.25rem; }
+  .workspace-shell .chat-prose :is(pre, table) { max-width: 100%; overflow-x: auto; }
+  .workspace-shell .chat-prose table { display: block; }
+  .workspace-shell .backtest-table-wrapper { max-width: 100%; }
+}

@@ -102,6 +102,8 @@ class RealtimeSource(Enum):
     TICKFLOW = "tickflow"           # TickFlow
     TENCENT = "tencent"             # 腾讯直连
     SINA = "sina"                   # 新浪直连
+    YAHOO_CHART = "yahoo_chart"     # Yahoo Finance direct chart
+    YFINANCE = "yfinance"          # Yahoo Finance SDK
     STOOQ = "stooq"                 # Stooq 美股兜底
     LONGBRIDGE = "longbridge"       # 长桥（美股/港股兜底）
     FUTU = "futu"                   # 富途 OpenD（港股）

@@ -20,6 +20,7 @@ from typing import Optional, Dict, Any, List
 
 import pandas as pd
 
+from src.utils.market_review_options import APPROACH_GUIDANCE
 from src.agent.provider_trace import resolved_model_provider_identity
 from src.config import get_config
 from src.report_language import normalize_report_language
@@ -138,6 +139,7 @@ class MarketAnalyzer:
         analyzer=None,
         region: str = "cn",
         config: Optional[Any] = None,
+        review_options: Optional[Dict[str, Any]] = None,
     ):
         """
         初始化大盘分析器
@@ -155,6 +157,7 @@ class MarketAnalyzer:
         self.region = region if region in ("cn", "us", "hk", "jp", "kr", "tw") else "cn"
         self.profile: MarketProfile = get_profile(self.region)
         self.strategy = get_market_strategy_blueprint(self.region)
+        self.review_options = review_options or {}
 
     def _log_context(self) -> str:
         return f"component=market_review region={self.region}"
@@ -845,7 +848,7 @@ Focus on index trend, liquidity, and sector rotation to shape the next-session t
                 "[大盘] %s action=generate_review status=fallback_template reason=no_analyzer",
                 self._log_context(),
             )
-            return self._with_tw_index_coverage(self._generate_template_review(overview, news), overview)
+            return self._with_tw_index_coverage(self._generate_review_fallback(overview, news), overview)
 
         # 构建 Prompt
         prompt = self._build_review_prompt(overview, news)
@@ -935,7 +938,7 @@ Focus on index trend, liquidity, and sector rotation to shape the next-session t
             "[大盘] %s action=generate_review status=fallback_template reason=empty_llm_response",
             self._log_context(),
         )
-        return self._with_tw_index_coverage(self._generate_template_review(overview, news), overview)
+        return self._with_tw_index_coverage(self._generate_review_fallback(overview, news), overview)
 
     def _tw_index_coverage_lines(self, overview: MarketOverview) -> List[str]:
         """Keep missing Taiwan index coverage explicit even when an LLM omits it."""
@@ -1105,7 +1108,11 @@ Focus on index trend, liquidity, and sector rotation to shape the next-session t
         if light is not None:
             payload["market_light"] = light
 
-        if has_breadth_data:
+        selected = getattr(self, "review_options", {}).get("indicators")
+        if selected is not None and "sectors" not in selected:
+            payload.pop("sectors", None)
+            payload.pop("concepts", None)
+        if has_breadth_data and (selected is None or "breadth" in selected):
             payload["breadth"] = {
                 "up_count": overview.up_count,
                 "down_count": overview.down_count,
@@ -1829,6 +1836,29 @@ Concept lagging: {bottom_concepts_text if bottom_concepts_text else "N/A"}"""
                 else "2-3句话概括指数表现、新闻线索和整体风险状态，不要补写未提供的市场宽度或资金流数据"
             )
 
+        options = getattr(self, "review_options", {})
+        indicators = options.get("indicators")
+        approach = options.get("approach")
+        focus_block = ""
+        if indicators is not None:
+            selected = set(indicators)
+            if "breadth" not in selected:
+                stats_block = ""
+            elif not overview.up_count and not overview.down_count and not overview.total_amount:
+                stats_block = "涨跌家数与成交额：暂无数据" if review_language == "zh" else "Market breadth / turnover: N/A"
+            if "sectors" not in selected:
+                sector_block = ""
+            if "news" not in selected:
+                news_placeholder = "本次未选" if review_language == "zh" else "Not selected for this review."
+            focus_block = (
+                "Use only the provided evidence. Skip unselected categories even if named in the template. "
+                "Mark selected but unavailable data as missing, never zero or inferred."
+            )
+        if approach:
+            focus_block += "\n" + APPROACH_GUIDANCE[approach]
+        if options.get("cross_asset_lines"):
+            focus_block += "\nCross-asset closes (separate market sessions; dates are explicit):\n" + "\n".join(options["cross_asset_lines"])
+
         output_template_sections = self._build_output_template_sections(review_language)
         zh_market_scope_name = self._get_market_scope_name("zh")
         zh_report_title = f"{overview.date} 大盘复盘"
@@ -1874,6 +1904,7 @@ Concept lagging: {bottom_concepts_text if bottom_concepts_text else "N/A"}"""
 {data_no_indices_hint}
 
 {self._get_strategy_prompt_block()}
+{focus_block}
 
 ---
 
@@ -1928,6 +1959,7 @@ Output the report content directly, no extra commentary.
 {data_no_indices_hint}
 
 {self._get_strategy_prompt_block()}
+{focus_block}
 
 ---
 
@@ -1950,6 +1982,25 @@ Output the report content directly, no extra commentary.
 请直接输出复盘报告内容，不要输出其他说明文字。
 """
     
+    def _generate_review_fallback(self, overview: MarketOverview, news: List) -> str:
+        options = getattr(self, "review_options", {})
+        selected = options.get("indicators")
+        if not options:
+            return self._generate_template_review(overview, news)
+        # A deterministic fallback presents evidence without claiming that AI interpreted it.
+        zh = self._get_review_language() != "en"
+        lines = [self._get_review_title(overview.date), "", "数据摘要：本次未生成 AI 解读。" if zh else "Data summary: no AI interpretation was generated.", ""]
+        lines.extend(f"- {index.name}: {index.current:.2f} ({index.change_pct:+.2f}%)" for index in overview.indices)
+        if not overview.indices:
+            lines.append("- 暂无指数数据。" if zh else "- No index data.")
+        if (selected is None or "breadth" in selected) and (overview.up_count or overview.down_count or overview.total_amount):
+            lines.append(f"- {'上涨 / 下跌 / 平盘' if zh else 'Advancers / decliners / flat'}: {overview.up_count} / {overview.down_count} / {overview.flat_count}; {'成交额' if zh else 'turnover'} {overview.total_amount:.0f} {self._get_turnover_unit_label()}")
+        if (selected is None or "sectors" in selected) and (overview.top_sectors or overview.bottom_sectors):
+            lines.append(f"- {'领涨 / 领跌' if zh else 'Leading / lagging'}: {self._format_ranking_summary(overview.top_sectors)} / {self._format_ranking_summary(overview.bottom_sectors)}")
+        if selected is None or "news" in selected:
+            lines.extend(self._format_news_catalyst_line(i, row, language="zh" if zh else "en") for i, row in enumerate(news[:5], 1))
+        return "\n".join(lines)
+
     def _generate_template_review(self, overview: MarketOverview, news: List) -> str:
         """使用模板生成复盘报告（无大模型时的备选方案）"""
         template_language = self._get_template_review_language()
@@ -2108,8 +2159,10 @@ Market conditions can change quickly. The data above is for reference only and d
         overview = self.get_market_overview()
 
         # 2. 搜索市场新闻
-        news = self.search_market_news()
-        news = self._merge_persisted_market_intelligence(news)
+        selected = getattr(self, "review_options", {}).get("indicators")
+        news = []
+        if selected is None or "news" in selected:
+            news = self._merge_persisted_market_intelligence(self.search_market_news())
 
         # 3. 生成复盘报告
         report = self.generate_market_review(overview, news)

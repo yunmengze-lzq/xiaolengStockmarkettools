@@ -1,3 +1,4 @@
+import { readStrategyDraft, strategyDiscussionPrompt } from '../utils/strategyDraft';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import Markdown from 'react-markdown';
@@ -84,8 +85,9 @@ const ChatPage: React.FC = () => {
   const { language, t } = useUiLanguage();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const {state: entry} = useLocation();
-  const [input, setInput] = useState<string>(() => typeof entry?.skillDraft === 'string' ? entry.skillDraft : '');
+  const {state: entry, search} = useLocation();
+  const quantDiscussion = new URLSearchParams(search).get('workflow') === 'backtest';
+  const [input, setInput] = useState<string>(() => typeof entry?.skillDraft === 'string' ? entry.skillDraft : quantDiscussion ? strategyDiscussionPrompt('', language === 'zh') : '');
   const draftExample = useRef<(typeof QUICK_QUESTIONS)[number] | null>(null);
   const [skills, setSkills] = useState<SkillInfo[]>([]);
   const [defaultSkillIds, setDefaultSkillIds] = useState<string[]>([]);
@@ -504,7 +506,7 @@ const ChatPage: React.FC = () => {
       // navigations on every effect re-run (the gate below legitimately re-runs
       // as status/registry state settles), which would otherwise clobber
       // subsequent RouterProvider navigation state asserted by other tests.
-      if (searchParams.size === 0) {
+      if (searchParams.size === 0 || searchParams.get('workflow') === 'backtest') {
         return;
       }
       setSearchParams({}, { replace: true });
@@ -1136,6 +1138,7 @@ const ChatPage: React.FC = () => {
               </div>
             ) : (
               messages.map((msg) => {
+                const strategyDraft = msg.role === "assistant" && quantDiscussion ? readStrategyDraft(msg.content) : null;
                 const skillLabel = getMessageSkillLabel(msg);
                 return (
                 <div
@@ -1206,11 +1209,12 @@ const ChatPage: React.FC = () => {
                             导出
                           </button>
                         </div>
-                        <div className="chat-prose pr-20 sm:pr-24">
+                        <div className="chat-prose min-w-0 break-words sm:pr-24">
                           <Markdown remarkPlugins={[remarkGfm]}>
                             {msg.content}
                           </Markdown>
                         </div>
+                        {strategyDraft && <Link to="/backtest" state={{ strategyDraft }} className="btn-secondary mt-2 min-h-11">{language === 'zh' ? '载入草稿，核对参数' : 'Load draft and review inputs'}</Link>}
                       </div>
                     ) : (
                       msg.content

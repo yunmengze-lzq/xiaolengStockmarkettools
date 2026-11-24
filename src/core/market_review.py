@@ -22,6 +22,7 @@ from src.config import get_config
 from src.notification import NotificationService
 from src.market_analyzer import MarketAnalyzer
 from src.report_language import normalize_report_language
+from src.utils.market_review_options import ReviewApproach, ReviewIndicator, review_cross_asset_lines
 from src.search_service import SearchService
 from src.analyzer import AnalysisResult, GeminiAnalyzer
 from src.llm.generation_backend import GenerationError
@@ -188,6 +189,8 @@ def run_market_review(
     save_report_file: bool = True,
     persist_history: bool = True,
     trigger_source: str = "cli",
+    approach: Optional[ReviewApproach] = None,
+    indicators: Optional[list[ReviewIndicator]] = None,
 ) -> Optional[str] | Optional[MarketReviewRunResult]:
     """
     执行大盘复盘分析
@@ -226,6 +229,11 @@ def run_market_review(
     )
 
     try:
+        analysis_options = {"approach": approach, "indicators": indicators}
+        custom_review = approach is not None or indicators is not None
+        if custom_review:
+            analysis_options["cross_asset_lines"] = review_cross_asset_lines(indicators or [], normalize_report_language(getattr(runtime_config, "report_language", "zh")))
+        analyzer_options = {"review_options": analysis_options} if custom_review else {}
         if len(run_markets) > 1:
             # 多市场顺序执行，合并报告
             parts = []
@@ -247,6 +255,7 @@ def run_market_review(
                     analyzer=analyzer,
                     region=mkt,
                     config=runtime_config,
+                    **analyzer_options,
                 )
                 review_result = mkt_analyzer.run_daily_review_with_snapshot()
                 mkt_report = review_result.report
@@ -285,6 +294,7 @@ def run_market_review(
                 analyzer=analyzer,
                 region=run_region,
                 config=runtime_config,
+                **analyzer_options,
             )
             review_result = market_analyzer.run_daily_review_with_snapshot()
             review_report = review_result.report
@@ -310,6 +320,8 @@ def run_market_review(
                 language=getattr(runtime_config, "report_language", "zh"),
                 root_title=review_text["root_title"],
             )
+            if custom_review:
+                market_review_payload["review_options"] = analysis_options
             markdown_report = _render_market_review_payload_markdown(
                 market_review_payload,
                 wrapper_title=review_text["root_title"],
@@ -523,6 +535,10 @@ def _render_market_review_payload_markdown(
     """Render Markdown from the structured market-review payload for file/push compatibility."""
     metadata = _market_review_region_metadata(payload.get("region"))
     body = _render_market_review_payload_body(payload)
+    lines = (payload.get("review_options") or {}).get("cross_asset_lines") or []
+    if lines:
+        heading = "跨资产指标" if payload.get("language") == "zh" else "Cross-asset indicators"
+        body = f"{body}\n\n### {heading}\n" + "\n".join(lines)
     if wrapper_title:
         return f"{metadata}{wrapper_title}\n\n{body}".strip()
     return f"{metadata}{body}".strip()

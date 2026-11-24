@@ -15,6 +15,7 @@ from enum import Enum
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 from src.utils.analysis_metadata import SELECTION_SOURCE_PATTERN
+from src.utils.market_review_options import ReviewApproach, ReviewIndicator
 from src.utils.market_review_region import normalize_market_review_region_strict
 
 
@@ -137,6 +138,9 @@ class MarketReviewRequest(BaseModel):
             "examples": ["cn", "tw", "cn,tw", "both"],
         },
     )
+
+    approach: Optional[ReviewApproach] = Field(None, description="复盘的分析方法，默认沿用原策略。")
+    indicators: Optional[list[ReviewIndicator]] = Field(None, max_length=5, description="额外证据项；主要指数始终保留。省略时沿用原范围，空数组表示仅用主要指数。")
 
     @field_validator("region")
     @classmethod

@@ -82,7 +82,9 @@ def recent_briefs():
                  "entries": json.loads(r.entries)} for r in rows]
 
 
-async def poll_briefs():
+async def poll_briefs(initial_delay: float = 0):
+    if initial_delay:
+        await asyncio.sleep(initial_delay)
     while True:
         try:
             await asyncio.to_thread(IntelligenceService().fetch_enabled_sources)

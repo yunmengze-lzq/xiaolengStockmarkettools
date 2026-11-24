@@ -27,7 +27,12 @@ export interface AnalysisRequest {
   reportLanguage?: ReportLanguage;
 }
 
+export type MarketReviewApproach = 'balanced' | 'trend' | 'risk' | 'events';
+export type MarketReviewIndicator = 'breadth' | 'sectors' | 'news' | 'gold' | 'us10y';
+
 export interface MarketReviewRequest {
+  approach?: MarketReviewApproach;
+  indicators?: MarketReviewIndicator[];
   sendNotification?: boolean;
   reportLanguage?: ReportLanguage;
   regions?: readonly MarketReviewRegion[];
@@ -275,6 +280,7 @@ export interface MarketReviewBreadth {
 }
 
 export interface MarketReviewPayload {
+  reviewOptions?: { approach?: MarketReviewApproach; indicators?: MarketReviewIndicator[]; crossAssetLines?: string[] };
   version?: number;
   kind?: 'market_review' | string;
   region?: string;

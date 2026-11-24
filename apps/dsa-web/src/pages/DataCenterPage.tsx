@@ -3,7 +3,10 @@ import AnalyticFigure from '../components/common/AnalyticFigure';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Database, RefreshCw, Settings2, TriangleAlert } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { intelligenceApi, type IntelligenceSource } from '../api/intelligence';
+import { DataWorkflowCheck } from '../components/dashboard/DataWorkflowCheck';
+import { QuoteDataCheck } from '../components/dashboard/QuoteDataCheck';
 import { dataCapabilityApi } from '../api/dataCapability';
 import { AppPage, Badge, Button, Card, EmptyState, InlineAlert, Loading, PageHeader } from '../components/common';
 import { useUiLanguage } from '../contexts/UiLanguageContext';
@@ -53,6 +56,11 @@ function SummaryTile({ label, value, note }: { label: string; value: number; not
 
 const DataCenterPage: React.FC = () => {
   const { language, t } = useUiLanguage();
+  const zh = language === 'zh';
+  const { search, hash } = useLocation();
+  const [sources, setSources] = useState<IntelligenceSource[]>([]);
+  const [newsError, setNewsError] = useState(false);
+  const [refreshingNews, setRefreshingNews] = useState(false);
   const [overview, setOverview] = useState<DataCapabilityOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -72,7 +80,6 @@ const DataCenterPage: React.FC = () => {
       setOverview(nextOverview);
     } catch {
       if (generation !== requestGeneration.current) return;
-      setOverview(null);
       setError(t('dataCenter.loadError'));
     } finally {
       if (generation === requestGeneration.current) setLoading(false);
@@ -86,6 +93,30 @@ const DataCenterPage: React.FC = () => {
     };
   }, [load]);
 
+  const loadNews = useCallback(async () => {
+    try {
+      setSources((await intelligenceApi.listSources()).items);
+      setNewsError(false);
+    } catch {
+      setNewsError(true);
+    }
+  }, []);
+  useEffect(() => { void loadNews(); }, [loadNews]);
+  useEffect(() => {
+    if (['#quote-check', '#news-check', '#coverage-check'].includes(hash)) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
+  }, [hash, search]);
+  async function refreshNews() {
+    setRefreshingNews(true);
+    try {
+      await intelligenceApi.fetchEnabled();
+      await loadNews();
+    } catch {
+      setNewsError(true);
+    } finally {
+      setRefreshingNews(false);
+    }
+  }
+
   const summary = useMemo(() => {
     const providers = overview?.providers ?? [];
     const datasets = overview?.datasets ?? [];
@@ -98,9 +129,38 @@ const DataCenterPage: React.FC = () => {
 
   return (
     <AppPage className="space-y-5">
-      <PageHeader eyebrow="Data Center" title={t('dataCenter.title')} description={t('dataCenter.description')} />
+      <PageHeader title={zh ? '数据状态' : 'Data status'} description={zh ? '查一只股票的报价与日线，或查看资讯订阅最近是否抓取成功。' : 'Check quotes and daily bars, or review recent news fetches.'} />
 
-      <div className="flex justify-end gap-2">
+      <DataWorkflowCheck />
+      <QuoteDataCheck key={search} />
+
+      <section id="news-check" className="scroll-mt-4"><Card title={zh ? '资讯源状态' : 'News source status'} variant="bordered" padding="md">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => void refreshNews()} disabled={sources.every(source => !source.enabled)} isLoading={refreshingNews}>{zh ? '抓取已启用的源' : 'Fetch enabled feeds'}</Button>
+          <Link className="inline-flex min-h-11 items-center px-2 text-sm text-primary underline" to="/settings?category=news">{zh ? '配置新闻订阅' : 'Configure feeds'}</Link>
+          <Link className="inline-flex min-h-11 items-center px-2 text-sm text-secondary-text underline" to="/intelligence">{zh ? '阅读资讯' : 'Read news'}</Link>
+        </div>
+        {newsError && <p role="alert" className="mt-2 text-sm text-warning">{zh ? '资讯状态读取或刷新失败。' : 'Could not load or refresh news status.'} <button type="button" className="underline" onClick={() => void loadNews()}>{t('common.retry')}</button></p>}
+        {!sources.length && !newsError && <p className="mt-3 text-sm text-secondary-text">{zh ? '没有已记录的订阅源。' : 'No feeds recorded.'}</p>}
+        {sources.length > 0 && <ul className="mt-3 divide-y divide-border">
+          {sources.map(source => <li key={source.id} className="py-2.5 text-sm">
+            <div className="flex flex-wrap items-start justify-between gap-1.5">
+              <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{source.name}</span>
+              <Badge variant={!source.enabled ? 'default' : source.lastStatus === 'failed' ? 'danger' : source.lastStatus === 'success' ? 'success' : 'warning'}>
+                {!source.enabled ? (zh ? '已停用' : 'Disabled') : source.lastStatus === 'failed' ? (zh ? '抓取失败' : 'Fetch failed') : source.lastStatus === 'success' ? (zh ? '请求成功' : 'Request succeeded') : (zh ? '尚未抓取' : 'Not fetched')}
+              </Badge>
+            </div>
+            <p className="mt-1 text-xs text-secondary-text">{source.market.toUpperCase()} · {zh ? '上次成功：' : 'Last success: '}{source.lastFetchedAt ? formatDateTime(source.lastFetchedAt) : '—'}</p>
+            {source.lastError && <p className="mt-1 break-words text-xs text-warning">{source.lastError}</p>}
+          </li>)}
+        </ul>}
+        <p className="mt-2 text-xs text-secondary-text">{zh ? '请求成功时，来源也可能没有返回新消息。' : 'A successful request can return no new items.'}</p>
+      </Card></section>
+
+      <details id="coverage-check" className="scroll-mt-4 space-y-4 rounded-xl border border-border bg-card p-3 sm:p-5" open={hash === "#coverage-check"}>
+      <summary className="min-h-10 cursor-pointer text-base font-semibold leading-10">{zh ? '数据覆盖、质量和备用来源' : 'Coverage, quality and fallback providers'}</summary>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="mr-auto font-semibold">{zh ? '数据覆盖与备用来源' : 'Coverage and fallback providers'}</h2>
         <Link
           to="/settings?category=data_source"
           className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-transparent px-3 text-sm font-medium text-secondary-text transition-all hover:bg-hover hover:text-foreground"
@@ -211,6 +271,7 @@ const DataCenterPage: React.FC = () => {
           </Card>
         </>
       ) : null}
+      </details>
     </AppPage>
   );
 };

@@ -1,3 +1,5 @@
+import { useSearchParams } from 'react-router-dom';
+import { resolveQuoteSymbol } from '../utils/quoteSymbol';
 import { chartCounts } from '../utils/chartCounts';
 import AnalyticFigure from '../components/common/AnalyticFigure';
 import type React from 'react';
@@ -105,6 +107,8 @@ const AlertsPage: React.FC = () => {
     document.title = '告警中心 - DSA';
   }, []);
 
+  const [search] = useSearchParams();
+  const initialSymbol = resolveQuoteSymbol(search.get('symbol') ?? '') ?? '';
   const [rules, setRules] = useState<AlertRuleItem[]>([]);
   const [rulesTotal, setRulesTotal] = useState(0);
   const [ruleSources, setRuleSources] = useState<AlertRuleListResponse['ruleSources']>(null);
@@ -272,7 +276,7 @@ const AlertsPage: React.FC = () => {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm text-secondary-text">
-        <p>推送流程：先配置并测试通知渠道，再创建告警规则。触发推送需要后台告警 worker 持续运行。</p>
+        <p>推送流程：先配置并测试通知渠道，再创建告警规则。保存后可先试跑；自动推送需要启用事件监控和通知渠道，手机关闭应用进程后不会继续轮询。</p>
         <div className="flex flex-wrap gap-3"><a href="/settings?category=notification" className="font-medium text-[hsl(var(--primary))] underline underline-offset-4">通知设置</a><a href="/guide" className="font-medium text-[hsl(var(--primary))] underline underline-offset-4">完整指引</a></div>
       </div>
 
@@ -299,7 +303,7 @@ const AlertsPage: React.FC = () => {
       ) : null}
 
       <div className="grid items-stretch gap-5 xl:grid-cols-[380px_minmax(0,1fr)]">
-        <AlertRuleForm onSubmit={handleCreateRule} isSubmitting={createLoading} />
+        <AlertRuleForm key={initialSymbol} initialSymbol={initialSymbol} onSubmit={handleCreateRule} isSubmitting={createLoading} />
         <div className="flex h-full min-h-0 flex-col gap-4">
           <AlertRuleList
             className="flex h-full min-h-0 flex-col"

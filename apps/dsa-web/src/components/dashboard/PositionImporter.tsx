@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { getParsedApiError } from '../../api/error';
 import apiClient from '../../api';
 import { useUiLanguage } from '../../contexts/UiLanguageContext';
@@ -12,11 +13,13 @@ function newRow(): Draft {
   return { id: ++nextId, symbol: '', market: '', currency: '', quantity: '', averageCost: '' };
 }
 
-export function PositionImporter({ accountId, accountName, onSaved }: {
-  accountId: number; accountName: string; onSaved: () => Promise<void>;
+export function PositionImporter({ accountId, accountName, onSaved, initialMethod = 'manual' }: {
+  accountId: number; accountName: string; onSaved: () => Promise<void>; initialMethod?: 'manual' | 'screenshot' | null;
 }) {
   const zh = useUiLanguage().language === 'zh';
-  const [method, setMethod] = useState<'manual' | 'screenshot'>('manual');
+  const [method, setMethod] = useState<'manual' | 'screenshot' | null>(initialMethod);
+  const [image, setImage] = useState<File | null>(null);
+  const [draftReady, setDraftReady] = useState(false);
   const [rows, setRows] = useState<Draft[]>(() => [newRow()]);
   const [date, setDate] = useState(() => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' }));
   const [busy, setBusy] = useState(false);
@@ -30,6 +33,10 @@ export function PositionImporter({ accountId, accountName, onSaved }: {
 
   async function recognize(file: File) {
     if (busy) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setFailure(zh ? '截图不能超过 5 MB。' : 'Select a screenshot no larger than 5 MB.');
+      return;
+    }
     setFailure(''); setMessage(''); setBusy(true);
     try {
       const body = new FormData();
@@ -48,6 +55,7 @@ export function PositionImporter({ accountId, accountName, onSaved }: {
         averageCost: row.average_cost == null ? '' : String(row.average_cost),
       }));
       setRows(recognized);
+      setDraftReady(true);
       setMessage(zh ? '已填入识别结果，请核对代码、股数和每股成本，补齐空项后保存。' : 'Review the populated holdings, fill missing values and save.');
     } catch (error) {
       setFailure(getParsedApiError(error).message);
@@ -66,7 +74,7 @@ export function PositionImporter({ accountId, accountName, onSaved }: {
       });
       setMessage(zh ? `已保存 ${data.inserted_count} 条，重复跳过 ${data.duplicate_count} 条，失败 ${data.failed_count} 条。` : `Saved ${data.inserted_count}. Skipped ${data.duplicate_count} duplicates. Failed ${data.failed_count}.`);
       if (data.failed_count) setFailure(data.errors.join(' · '));
-      else setRows([newRow()]);
+      else { setRows([newRow()]); setDraftReady(false); setImage(null); }
       if (data.inserted_count > 0) await onSaved();
     } catch (error) {
       setFailure(getParsedApiError(error).message);
@@ -74,22 +82,29 @@ export function PositionImporter({ accountId, accountName, onSaved }: {
   }
 
   return <form className="space-y-4" onSubmit={save}>
-    <p className="text-sm text-secondary-text">{zh ? `记入「${accountName}」的期初持仓，按股数和每股成本入账。已有同一批持仓的账户请避免重复录入。` : `Record opening positions in ${accountName} using shares and average cost. Avoid entering existing holdings twice.`}</p>
+    <p className="text-sm text-secondary-text">{zh ? `记入「${accountName}」的期初持仓。核对后才会保存，不会发出交易订单。已有同一批持仓的账户请避免重复录入。` : `Record opening positions in ${accountName} using shares and average cost. Avoid entering existing holdings twice.`}</p>
     <div className="grid grid-cols-2 gap-2" role="group" aria-label={zh ? '录入方式' : 'Entry method'}>
-      <button type="button" className={method === 'manual' ? 'btn-primary min-h-11' : 'btn-secondary min-h-11'} aria-pressed={method === 'manual'} onClick={() => setMethod('manual')}>{zh ? '手工录入' : 'Manual entry'}</button>
-      <button type="button" className={method === 'screenshot' ? 'btn-primary min-h-11' : 'btn-secondary min-h-11'} aria-pressed={method === 'screenshot'} onClick={() => setMethod('screenshot')}>{zh ? '截图识别' : 'Read screenshot'}</button>
+      <button type="button" className={method === 'manual' ? 'btn-primary min-h-11' : 'btn-secondary min-h-11'} aria-pressed={method === 'manual'} disabled={busy} onClick={() => setMethod('manual')}>{zh ? '手工录入' : 'Manual entry'}</button>
+      <button type="button" className={method === 'screenshot' ? 'btn-primary min-h-11' : 'btn-secondary min-h-11'} aria-pressed={method === 'screenshot'} disabled={busy} onClick={() => setMethod('screenshot')}>{zh ? '截图导入' : 'Import screenshot'}</button>
     </div>
+    {method === null && <p className="text-sm text-secondary-text">{zh ? '有券商持仓截图就选截图导入；知道股数和每股成本也可以手工填。' : 'Import a broker screenshot or enter the shares and average cost by hand.'}</p>}
     {method === 'screenshot' && <div className="rounded-lg border border-border p-3">
-      <label className="block text-sm font-medium">{zh ? '选择截图并识别（生成新草稿）' : 'Choose a screenshot to start a new draft'}
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy} className="mt-2 block w-full min-w-0 text-sm" onChange={event => {
-          const image = event.target.files?.[0];
+      <label className="block text-sm font-medium">{zh ? '选择持仓截图' : 'Choose a holdings screenshot'}
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy} className="mt-2 block min-h-11 w-full min-w-0 text-sm" onChange={event => {
+          setImage(event.target.files?.[0] ?? null);
+          setFailure(''); setMessage('');
           event.target.value = '';
-          if (image) void recognize(image);
         }} />
       </label>
-      <p className="mt-2 text-xs text-secondary-text">{zh ? '会将图片发送给已配置的 Vision 模型。请先裁掉账号等隐私信息，图片上限 5 MB。' : 'Uploads the image to your configured vision model. Crop account details first. Maximum 5 MB.'}</p>
+      {image && <p className="break-all text-xs text-secondary-text">{image.name}</p>}
+      <p className="mt-2 text-xs leading-5 text-secondary-text">{zh ? '点「识别截图」才会把图片发给你配置的图片模型，可能产生模型费用。请先裁掉账号和余额。图片上限 5 MB。' : 'Only Read screenshot sends the image to your configured model and may incur fees. Crop account details and balances first. Max 5 MB.'}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button type="button" disabled={!image || busy} onClick={() => { if (image) void recognize(image); }} className="btn-primary min-h-11">{draftReady ? (zh ? '重新识别，替换草稿' : 'Read again and replace draft') : (zh ? '识别截图' : 'Read screenshot')}</button>
+        <Link className="inline-flex min-h-11 items-center text-xs text-primary underline" to="/settings?category=ai_model">{zh ? '配置图片模型' : 'Configure a vision model'}</Link>
+      </div>
     </div>}
-    <fieldset className="space-y-3" disabled={busy}>
+
+    {(method === 'manual' || draftReady) && <fieldset className="min-w-0 space-y-3" disabled={busy}>
       <label className="block text-sm">{zh ? '持仓日期' : 'As of'}<input type="date" className={field} value={date} onChange={event => setDate(event.target.value)} required /></label>
       {rows.map((row, index) => <fieldset key={row.id} className="rounded-lg border border-border p-3">
         <legend className="px-1 text-sm font-medium">{zh ? `持仓 ${index + 1}` : `Position ${index + 1}`}</legend>
@@ -105,7 +120,7 @@ export function PositionImporter({ accountId, accountName, onSaved }: {
         </div>
       </fieldset>)}
       <div className="grid grid-cols-2 gap-2"><button type="button" className="btn-secondary min-h-11" disabled={rows.length >= 25} onClick={() => setRows(previous => [...previous, newRow()])}>{zh ? '添加一行' : 'Add a row'}</button><button type="submit" className="btn-primary min-h-11">{zh ? '确认保存持仓' : 'Save holdings'}</button></div>
-    </fieldset>
+    </fieldset>}
     {busy && <p role="status" className="text-sm">{zh ? '正在处理…' : 'Working…'}</p>}
     {message && <p role="status" className="text-sm">{message}</p>}
     {failure && <p role="alert" className="break-words text-sm text-danger">{failure}</p>}

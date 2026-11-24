@@ -1,10 +1,14 @@
 package com.xiaoleng.market;
 
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -16,6 +20,9 @@ import com.chaquo.python.android.AndroidPlatform;
 import android.webkit.ValueCallback;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.ProgressBar;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.IOException;
@@ -41,39 +48,106 @@ public class MainActivity extends Activity {
         showLauncher(true);
     }
 
+    private static final int LAUNCH_BG = 0xff161310;
+    private static final int LAUNCH_GOLD = 0xffe5bc79;
+    private ObjectAnimator brandMotion;
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private LinearLayout startupPanel() {
+        LinearLayout layout = column();
+        layout.setBackgroundColor(LAUNCH_BG);
+        layout.setGravity(Gravity.CENTER);
+        return layout;
+    }
+
+    private TextView launchText(String text, int size, int color) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setGravity(Gravity.CENTER);
+        return view;
+    }
+
+    private TextView addBrand(LinearLayout panel, String stage) {
+        stopBrandMotion();
+        ImageView brand = new ImageView(this);
+        brand.setImageResource(R.drawable.brand);
+        brand.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setColor(LAUNCH_BG);
+        shape.setCornerRadius(dp(24));
+        brand.setBackground(shape);
+        brand.setClipToOutline(true);
+        panel.addView(brand, new LinearLayout.LayoutParams(dp(92), dp(92)));
+        TextView title = launchText("小冷交易终端", 24, 0xfff5ebdf);
+        title.setPadding(0, dp(18), 0, dp(8));
+        panel.addView(title);
+        TextView status = launchText(stage, 14, LAUNCH_GOLD);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        panel.addView(status);
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            brandMotion = ObjectAnimator.ofFloat(brand, View.TRANSLATION_Y, 0, -dp(5));
+            brandMotion.setDuration(1000);
+            brandMotion.setInterpolator(new AccelerateDecelerateInterpolator());
+            brandMotion.setRepeatCount(ValueAnimator.INFINITE);
+            brandMotion.setRepeatMode(ValueAnimator.REVERSE);
+            brandMotion.start();
+        }
+        return status;
+    }
+
+    private void stopBrandMotion() {
+        if (brandMotion != null) {
+            brandMotion.cancel();
+            brandMotion = null;
+        }
+    }
+
     private void showLauncher(boolean autoStart) {
         finishUpload(null);
         if (page != null) {
             page.destroy();
             page = null;
         }
-        LinearLayout layout = column();
-        TextView title = new TextView(this);
-        title.setText("小冷交易终端");
-        title.setTextSize(28);
-        layout.addView(title);
-        TextView status = new TextView(this);
+        LinearLayout layout = startupPanel();
+        TextView status = addBrand(layout, "正在准备工作台…");
+        ProgressBar progress = new ProgressBar(this);
+        progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(LAUNCH_GOLD));
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(dp(25), dp(25));
+        progressParams.topMargin = dp(16);
+        layout.addView(progress, progressParams);
         Button local = new Button(this);
-        local.setText("启动交易终端");
+        local.setText("重试启动");
         layout.addView(local);
-        layout.addView(status);
         Button demo = new Button(this);
         demo.setText("打开模拟行情试用");
         demo.setVisibility(autoStart ? View.GONE : View.VISIBLE);
         demo.setOnClickListener(v -> open(Uri.parse(DEMO_ORIGIN + "/"), true));
         layout.addView(demo);
-        local.setOnClickListener(v -> startLocal(local, status, demo));
+        local.setOnClickListener(v -> startLocal(local, status, demo, progress));
         setContentView(layout);
-        if (autoStart) startLocal(local, status, demo);
+        layout.requestApplyInsets();
+        if (autoStart) startLocal(local, status, demo, progress);
+        else {
+            stopBrandMotion();
+            progress.setVisibility(View.GONE);
+            status.setText("可以重试启动，或先查看模拟行情。");
+        }
     }
 
-    private void startLocal(Button button, TextView status, Button demo) {
-        button.setEnabled(false);
+    private void startLocal(Button button, TextView status, Button demo, ProgressBar progress) {
+        button.setVisibility(View.GONE);
+        demo.setVisibility(View.GONE);
+        progress.setVisibility(View.VISIBLE);
         status.setText("正在启动手机本地服务…");
         new Thread(() -> {
             try {
                 synchronized (STARTUP_LOCK) {
-                    if (localUrl == null) startBackend();
+                    if (localUrl == null) startBackend(status);
                 }
                 runOnUiThread(() -> {
                     if (!isDestroyed()) open(Uri.parse(localUrl), false);
@@ -81,7 +155,10 @@ public class MainActivity extends Activity {
             } catch (Exception failure) {
                 android.util.Log.e("LocalTerminal", "Embedded runtime startup failed", failure);
                 runOnUiThread(() -> {
-                    button.setEnabled(true);
+                    if (isDestroyed()) return;
+                    stopBrandMotion();
+                    button.setVisibility(View.VISIBLE);
+                    progress.setVisibility(View.GONE);
                     status.setText("本地服务启动失败，请重试。");
                     demo.setVisibility(View.VISIBLE);
                 });
@@ -89,18 +166,27 @@ public class MainActivity extends Activity {
         }, "dsa-startup").start();
     }
 
-    private void startBackend() throws Exception {
+    private void startupStatus(TextView status, String message) {
+        runOnUiThread(() -> { if (!isDestroyed()) status.setText(message); });
+    }
+
+    private void startBackend(TextView status) throws Exception {
+        long start = android.os.SystemClock.elapsedRealtime();
         File root = new File(getFilesDir(), "terminal");
         File frontend = new File(getCacheDir(), "frontend-" +
             getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime);
         if (!new File(frontend, ".ready").exists()) {
+            startupStatus(status, "首次启动，正在展开应用资源…");
             for (String asset : getAssets().list("")) {
                 if (!asset.equals("chaquopy") && !asset.equals("demo")) copyAsset(asset, new File(frontend, asset));
             }
             new File(frontend, ".ready").createNewFile();
         }
 
+        long assetsReady = android.os.SystemClock.elapsedRealtime();
+        startupStatus(status, "正在启动手机本地分析引擎…");
         if (!Python.isStarted()) Python.start(new AndroidPlatform(getApplicationContext()));
+        long runtimeReady = android.os.SystemClock.elapsedRealtime();
         android.content.SharedPreferences preferences = getSharedPreferences("local_server", MODE_PRIVATE);
         String secret = UUID.randomUUID().toString();
         int port = Python.getInstance().getModule("android_runtime")
@@ -108,6 +194,9 @@ public class MainActivity extends Activity {
                 secret, preferences.getInt("port", 0)).toInt();
         String origin = "http://127.0.0.1:" + port;
         awaitBackend(origin, secret);
+        android.util.Log.i("LocalTerminal", "Startup ms: assets=" + (assetsReady - start)
+            + ", python=" + (runtimeReady - assetsReady)
+            + ", api=" + (android.os.SystemClock.elapsedRealtime() - runtimeReady));
         preferences.edit().putInt("port", port).apply();
         localSecret = secret;
         localUrl = origin + "/";
@@ -173,6 +262,7 @@ public class MainActivity extends Activity {
             back.setOnClickListener(v -> showLauncher(false));
             layout.addView(back);
         } else {
+            layout.setPadding(0, 0, 0, 0);
             layout.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets system = insets.getInsets(android.view.WindowInsets.Type.systemBars());
                 int keyboard = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
@@ -180,10 +270,32 @@ public class MainActivity extends Activity {
                 return insets;
             });
         }
-        TextView error = new TextView(this);
-        error.setVisibility(View.GONE);
-        layout.addView(error);
+        stopBrandMotion();
+        FrameLayout container = new FrameLayout(this);
+        LinearLayout waiting = demo ? null : new LinearLayout(this);
+        if (waiting != null) {
+            waiting.setOrientation(LinearLayout.VERTICAL);
+            waiting.setGravity(Gravity.CENTER);
+            waiting.setBackgroundColor(LAUNCH_BG);
+            waiting.setPadding(dp(16), dp(16), dp(16), dp(16));
+        }
+        TextView stage = waiting == null ? null : addBrand(waiting, "正在打开工作台…");
+        Button retry = waiting == null ? null : new Button(this);
+        if (retry != null) {
+            retry.setText("返回启动");
+            retry.setVisibility(View.GONE);
+            retry.setOnClickListener(v -> showLauncher(false));
+            waiting.addView(retry);
+        }
+        Runnable loadFailed = () -> {
+            if (stage == null || isDestroyed()) return;
+            stopBrandMotion();
+            waiting.setVisibility(View.VISIBLE);
+            retry.setVisibility(View.VISIBLE);
+            stage.setText("工作台载入失败，请返回重试。");
+        };
         page = new WebView(this);
+        if (!demo) page.setBackgroundColor(LAUNCH_BG);
         page.getSettings().setJavaScriptEnabled(true);
         page.getSettings().setDomStorageEnabled(true);
         page.getSettings().setAllowFileAccess(false);
@@ -248,21 +360,36 @@ public class MainActivity extends Activity {
                 }
             }
 
-            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError failure) {
-                if (request.isForMainFrame()) {
-                    error.setText("工作台载入失败，请重新启动应用。");
-                    error.setVisibility(View.VISIBLE);
+            @Override public void onPageCommitVisible(WebView view, String url) {
+                if (waiting != null && retry.getVisibility() != View.VISIBLE && page == view) {
+                    waiting.setVisibility(View.GONE);
+                    stopBrandMotion();
                 }
             }
+
+            @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError failure) {
+                if (request.isForMainFrame() && page == view) loadFailed.run();
+            }
+
+            @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse failure) {
+                if (request.isForMainFrame() && page == view) loadFailed.run();
+            }
         });
-        layout.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
+        container.addView(page, new FrameLayout.LayoutParams(-1, -1));
+        if (waiting != null) container.addView(waiting, new FrameLayout.LayoutParams(-1, -1));
+        layout.addView(container, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(layout);
+        layout.requestApplyInsets();
         if (demo) {
             page.loadUrl(address.toString());
         } else {
             CookieManager.getInstance().setCookie(address.toString(),
                 "dsa_mobile=" + localSecret + "; Path=/; HttpOnly; SameSite=Strict",
-                success -> { if (Boolean.TRUE.equals(success) && page != null) page.loadUrl(address.toString()); });
+                success -> {
+                    if (page == null || isDestroyed()) return;
+                    if (Boolean.TRUE.equals(success)) page.loadUrl(address.toString());
+                    else loadFailed.run();
+                });
         }
     }
 
@@ -290,6 +417,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        stopBrandMotion();
         finishUpload(null);
         if (page != null) page.destroy();
         super.onDestroy();

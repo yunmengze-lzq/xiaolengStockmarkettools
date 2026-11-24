@@ -11,7 +11,7 @@
 
 import logging
 from math import isfinite
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any, List
 
 from src.repositories.stock_repo import StockRepository
@@ -76,12 +76,14 @@ class StockService:
                 "prev_close": getattr(quote, "pre_close", None),
                 "volume": getattr(quote, "volume", None),
                 "amount": getattr(quote, "amount", None),
-                "update_time": datetime.now().isoformat(),
+                "update_time": getattr(quote, "provider_timestamp", None) or getattr(quote, "quote_date", None),
+                "source": getattr(getattr(quote, "source", None), "value", None),
+                "fetched_at": datetime.now(timezone.utc).isoformat(),
             }
             
         except ImportError:
-            logger.warning("DataFetcherManager 未找到，使用占位数据")
-            return self._get_placeholder_quote(stock_code)
+            logger.exception("行情依赖不可用")
+            return None
         except Exception as e:
             logger.error(f"获取实时行情失败: {e}", exc_info=True)
             return None

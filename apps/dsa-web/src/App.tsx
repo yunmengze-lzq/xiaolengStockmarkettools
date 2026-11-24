@@ -24,9 +24,7 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 const ChatPage = lazy(() => import('./pages/ChatPage'));
-const PortfolioPage = lazy(() => import('./pages/PortfolioPage'));
-const DecisionSignalsPage = lazy(() => import('./pages/DecisionSignalsPage'));
-const AlertsPage = lazy(() => import('./pages/AlertsPage'));
+const PortfolioWorkspace = lazy(() => import('./pages/PortfolioWorkspace'));
 const TokenUsagePage = lazy(() => import('./pages/TokenUsagePage'));
 const StockScreeningPage = lazy(() => import('./pages/StockScreeningPage'));
 const DataCenterPage = lazy(() => import('./pages/DataCenterPage'));
@@ -106,16 +104,23 @@ const AppContent: React.FC = () => {
   );
 };
 
+function PortfolioRedirect({ view }: { view: 'alerts' | 'signals' }) {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  params.set('view', view);
+  return <Navigate replace to={`/portfolio?${params}`} />;
+}
+
 const routeChildren = [
   { path: '/', element: <HomePage /> },
   { path: '/guide', element: <GuidePage /> },
   { path: '/chat', element: <ChatPage /> },
-  { path: '/portfolio', element: <PortfolioPage /> },
-  { path: '/decision-signals', element: <DecisionSignalsPage /> },
+  { path: '/portfolio', element: <PortfolioWorkspace /> },
+  { path: '/decision-signals', element: <PortfolioRedirect view="signals" /> },
   { path: '/screening', element: <StockScreeningPage /> },
   { path: '/data', element: <DataCenterPage /> },
   { path: '/backtest', element: <BacktestPage /> },
-  { path: '/alerts', element: <AlertsPage /> },
+  { path: '/alerts', element: <PortfolioRedirect view="alerts" /> },
   { path: '/intelligence', element: <IntelligencePage /> },
   { path: '/skills', element: <SkillCenterPage /> },
   { path: '/agents', element: <AgentCenterPage /> },

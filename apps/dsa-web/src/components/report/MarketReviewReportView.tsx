@@ -490,6 +490,11 @@ export const MarketReviewReportView: React.FC<MarketReviewReportViewProps> = ({
               ) : null}
               {meta?.createdAt ? <span>{new Date(meta.createdAt).toLocaleString()}</span> : null}
             </div>
+            {!!marketReviewPayload?.reviewOptions?.crossAssetLines?.length && (
+              <ul aria-label={normalizedReportLanguage === 'zh' ? '跨资产指标' : 'Cross-asset indicators'} className="mt-2 space-y-1 break-words text-xs leading-5 text-secondary-text">
+                {marketReviewPayload.reviewOptions.crossAssetLines.map(line => <li key={line}>{line.replace(/^- /, '')}</li>)}
+              </ul>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">

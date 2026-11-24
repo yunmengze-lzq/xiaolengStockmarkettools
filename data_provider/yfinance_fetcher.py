@@ -16,7 +16,9 @@ YfinanceFetcher - 兜底数据源 (Priority 4)
 
 import csv
 import logging
-from datetime import datetime
+import os
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from io import StringIO
 from typing import Optional, List, Dict, Any
 from urllib.error import HTTPError, URLError
@@ -212,15 +214,18 @@ class YfinanceFetcher(BaseFetcher):
         try:
             # 使用 yfinance 下载数据
             df = pd.DataFrame()
-            if yf is not None:
-                df = yf.download(
-                    tickers=yf_code,
-                    start=start_date,
-                    end=end_date,
-                    progress=False,  # 禁止进度条
-                    auto_adjust=True,  # 自动调整价格（复权）
-                    multi_level_index=True
-                )
+            if yf is not None and os.getenv("DSA_ANDROID_RUNTIME") != "1":
+                try:
+                    df = yf.download(
+                        tickers=yf_code,
+                        start=start_date,
+                        end=end_date,
+                        progress=False,  # 禁止进度条
+                        auto_adjust=True,  # 自动调整价格（复权）
+                        multi_level_index=True
+                    )
+                except Exception as exc:
+                    logger.debug("Yahoo SDK history failed for %s: %s", yf_code, exc)
 
             # 筛选出 yf_code 的列, 避免多只股票数据混淆
             if isinstance(df.columns, pd.MultiIndex) and len(df.columns) > 1:
@@ -229,7 +234,7 @@ class YfinanceFetcher(BaseFetcher):
                 if mask.any():
                     df = df.loc[:, mask].copy()
 
-            if df.empty and (yf is None or is_us_stock_code(stock_code)):
+            if df.empty:
                 # Some networks serve the public chart endpoint while the SDK session fails.
                 result = daily_chart(yf_code, {"period1": int(pd.Timestamp(start_date, tz="UTC").timestamp()),
                                                "period2": int(pd.Timestamp(end_date, tz="UTC").timestamp())})
@@ -238,10 +243,13 @@ class YfinanceFetcher(BaseFetcher):
                 df.index = df.index.tz_convert(result["meta"]["exchangeTimezoneName"]).tz_localize(None).normalize()
                 df.index.name = "Date"
                 # Preserve the SDK's auto_adjust=True contract for OHLC and raw volume.
-                adjusted = result["indicators"]["adjclose"][0]["adjclose"]
-                ratio = pd.Series(adjusted, index=df.index) / df["close"].replace(0, float("nan"))
-                for column in ("open", "high", "low", "close"):
-                    df[column] = df[column] * ratio
+                adjustment_rows = result["indicators"].get("adjclose") or []
+                if adjustment_rows:
+                    adjusted = adjustment_rows[0].get("adjclose")
+                    if adjusted is not None:
+                        ratio = pd.Series(adjusted, index=df.index) / df["close"].replace(0, float("nan"))
+                        for column in ("open", "high", "low", "close"):
+                            df[column] = df[column] * ratio
                 df = df.dropna(subset=["open", "high", "low", "close"]).rename(columns=str.title)
             if df.empty:
                 raise DataFetchError(f"Yahoo Finance 未查询到 {stock_code} 的数据")
@@ -682,6 +690,7 @@ class YfinanceFetcher(BaseFetcher):
                 code=symbol,
                 name=STOCK_NAME_MAP.get(symbol, ''),
                 source=RealtimeSource.STOOQ,
+                quote_date=normalized_row[1] if len(normalized_row[1]) == 10 and normalized_row[1][4] == "-" else None,
                 price=price,
                 change_pct=round(change_pct, 2) if change_pct is not None else None,
                 change_amount=round(change_amount, 4) if change_amount is not None else None,
@@ -722,9 +731,8 @@ class YfinanceFetcher(BaseFetcher):
         Returns:
             UnifiedRealtimeQuote or None
         """
-        import yfinance as yf
-
         try:
+            import yfinance as yf
             logger.debug(f"[Yfinance] 获取美股指数 {user_code} ({yf_symbol}) 实时行情")
             ticker = yf.Ticker(yf_symbol)
 
@@ -783,7 +791,7 @@ class YfinanceFetcher(BaseFetcher):
             quote = UnifiedRealtimeQuote(
                 code=user_code,
                 name=index_name or user_code,
-                source=RealtimeSource.FALLBACK,
+                source=RealtimeSource.YFINANCE,
                 market="us",
                 currency=str(ticker_info.get("currency") or "").upper() or None,
                 data_quality="partial" if missing_fields else "ok",
@@ -811,6 +819,40 @@ class YfinanceFetcher(BaseFetcher):
             logger.warning(f"[Yfinance] 获取美股指数 {user_code} 实时行情失败: {e}")
             return None
 
+    def _get_chart_quote(self, stock_code: str, symbol: str, index_name=None):
+        try:
+            result = daily_chart(symbol, {"range": "5d"})
+            meta = result["meta"]
+            price = _safe_float(meta.get("regularMarketPrice"))
+            if price is None or price <= 0:
+                return None
+            epoch = meta.get("regularMarketTime")
+            stamp = datetime.fromtimestamp(epoch, timezone.utc) if epoch else None
+            previous = _safe_float(meta.get("regularMarketPreviousClose"))
+            if stamp and not previous:
+                zone = ZoneInfo(meta["exchangeTimezoneName"])
+                session = stamp.astimezone(zone).date()
+                rows = result["indicators"]["quote"][0].get("close", [])
+                for timestamp, close in reversed(list(zip(result.get("timestamp", []), rows))):
+                    if datetime.fromtimestamp(timestamp, zone).date() < session and _safe_float(close):
+                        previous = float(close)
+                        break
+            change = price - previous if previous else None
+            return UnifiedRealtimeQuote(
+                code=stock_code, name=index_name or meta.get("shortName") or meta.get("longName") or stock_code,
+                price=price, pre_close=previous, change_amount=change,
+                change_pct=change / previous * 100 if change is not None and previous else None,
+                source=RealtimeSource.YAHOO_CHART, provider_timestamp=stamp.isoformat() if stamp else None,
+                market="hk" if _is_hk_market(stock_code) else (get_suffix_market(symbol) or "us"),
+                currency=meta.get("currency"),
+                open_price=_safe_float(meta.get("regularMarketOpen")),
+                high=_safe_float(meta.get("regularMarketDayHigh")), low=_safe_float(meta.get("regularMarketDayLow")),
+                volume=_safe_float(meta.get("regularMarketVolume")),
+            )
+        except Exception as exc:
+            logger.info("Yahoo chart quote failed for %s: %s", symbol, exc)
+            return None
+
     def get_realtime_quote(self, stock_code: str) -> Optional[UnifiedRealtimeQuote]:
         """
         获取美股、港股、日韩台股票或美股指数实时行情数据
@@ -824,16 +866,14 @@ class YfinanceFetcher(BaseFetcher):
         Returns:
             UnifiedRealtimeQuote 对象，获取失败返回 None
         """
-        import yfinance as yf
-
-        # 美股指数：使用映射（SPX -> ^GSPC）
         yf_symbol, index_name = get_us_index_yf_symbol(stock_code)
+        mobile = os.getenv("DSA_ANDROID_RUNTIME") == "1"
         if yf_symbol:
-            return self._get_us_index_realtime_quote(
-                user_code=stock_code.strip().upper(),
-                yf_symbol=yf_symbol,
-                index_name=index_name,
-            )
+            if not mobile:
+                quote = self._get_us_index_realtime_quote(stock_code.strip().upper(), yf_symbol, index_name)
+                if quote is not None:
+                    return quote
+            return self._get_chart_quote(stock_code, yf_symbol, index_name)
 
         # 仅处理美股、港股或 JP/KR/TW suffix-only 股票
         if not (
@@ -844,6 +884,16 @@ class YfinanceFetcher(BaseFetcher):
         ):
             logger.debug(f"[Yfinance] {stock_code} 不是支持的美股、港股或日韩台代码，跳过")
             return None
+
+        symbol = self._convert_stock_code(stock_code)
+        if mobile:
+            return self._get_chart_quote(stock_code, symbol) or (
+                self._get_us_stock_quote_from_stooq(symbol) if self._is_us_stock(stock_code) else None
+            )
+        try:
+            import yfinance as yf
+        except ImportError:
+            return self._get_chart_quote(stock_code, symbol)
 
         try:
             symbol = self._convert_stock_code(stock_code)
@@ -878,7 +928,7 @@ class YfinanceFetcher(BaseFetcher):
                 if hist.empty:
                     if is_us_symbol:
                         logger.warning(f"[Yfinance] 无法获取 {symbol} 的数据，尝试 Stooq 兜底")
-                        return self._get_us_stock_quote_from_stooq(symbol)
+                        return self._get_chart_quote(stock_code, symbol) or self._get_us_stock_quote_from_stooq(symbol)
                     logger.warning(f"[Yfinance] 无法获取 {symbol} 的数据")
                     return None
 
@@ -965,7 +1015,7 @@ class YfinanceFetcher(BaseFetcher):
             quote = UnifiedRealtimeQuote(
                 code=symbol,
                 name=name,
-                source=RealtimeSource.FALLBACK,
+                source=RealtimeSource.YFINANCE,
                 market=suffix_market or ("hk" if _is_hk_market(stock_code) else "us" if is_us_symbol else None),
                 currency=str(ticker_info.get("currency") or "").upper() or None,
                 data_quality="partial" if missing_fields else "ok",
@@ -996,7 +1046,7 @@ class YfinanceFetcher(BaseFetcher):
         except Exception as e:
             if self._is_us_stock(stock_code):
                 logger.warning(f"[Yfinance] 获取美股 {stock_code} 实时行情失败: {e}，尝试 Stooq 兜底")
-                return self._get_us_stock_quote_from_stooq(stock_code)
+                return self._get_chart_quote(stock_code, symbol) or self._get_us_stock_quote_from_stooq(stock_code)
             logger.warning(f"[Yfinance] 获取 {stock_code} 实时行情失败: {e}")
             return None
 

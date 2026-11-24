@@ -36,6 +36,9 @@ export interface StockAutocompleteProps {
   placeholder?: string;
   /** Accessible label */
   ariaLabel?: string;
+  /** Defer the full symbol index until the user types. */
+  deferIndex?: boolean;
+  submitOnButton?: boolean;
   /** Additional CSS class name */
   className?: string;
 }
@@ -55,7 +58,7 @@ function FallbackInput({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && !disabled && value) {
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing && !disabled && value) {
           e.preventDefault();
           onSubmit(value);
         }
@@ -110,8 +113,13 @@ function StockAutocompleteInner({
   placeholder = '输入股票代码或名称',
   ariaLabel,
   className,
+  deferIndex = false,
+  submitOnButton = false,
 }: StockAutocompleteProps) {
-  const { index, loading, fallback } = useStockIndex();
+  const [indexRequested, setIndexRequested] = useState(false);
+  useEffect(() => { if (value.trim()) setIndexRequested(true); }, [value]);
+  const indexEnabled = !deferIndex || indexRequested;
+  const { index, loading, fallback } = useStockIndex(indexEnabled);
   const {
     // query,
     setQuery,
@@ -185,6 +193,21 @@ function StockAutocompleteInner({
     console.error('Autocomplete runtime fallback activated.', autocompleteError);
   }, [autocompleteError]);
 
+  const submit = () => {
+    const selected = highlightedIndex >= 0 ? suggestions[highlightedIndex] : deferIndex
+      ? suggestions.find(item => item.nameZh === value.trim()) : undefined;
+    if (selected) {
+      onChange(selected.displayCode);
+      closeSuggestions();
+      onSubmit(selected.canonicalCode, selected.nameZh, 'autocomplete', {
+        market: selected.market, displayCode: selected.displayCode,
+      });
+    } else {
+      closeSuggestions();
+      onSubmit(value);
+    }
+  };
+
   // Keyboard event handling
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     // Skip if composing (IME)
@@ -201,19 +224,7 @@ function StockAutocompleteInner({
         break;
       case 'Enter':
         e.preventDefault();
-        if (highlightedIndex >= 0 && suggestions[highlightedIndex]) {
-          // Select highlighted item
-          const selected = suggestions[highlightedIndex];
-          onChange(selected.displayCode);
-          closeSuggestions();
-          onSubmit(selected.canonicalCode, selected.nameZh, 'autocomplete', {
-            market: selected.market,
-            displayCode: selected.displayCode,
-          });
-        } else {
-          // Submit directly
-          onSubmit(value);
-        }
+        submit();
         break;
       case 'Escape':
         e.preventDefault();
@@ -237,7 +248,7 @@ function StockAutocompleteInner({
   };
 
   // Fallback mode: use normal input
-  if (fallback || loading || runtimeFallback) {
+  if (!deferIndex && (fallback || loading || runtimeFallback)) {
     return (
       <FallbackInput
         value={value}
@@ -261,6 +272,7 @@ function StockAutocompleteInner({
         onKeyDown={handleKeyDown}
         onCompositionStart={handleCompositionStart}
         onCompositionEnd={handleCompositionEnd}
+        enterKeyHint={deferIndex ? "search" : undefined}
         onFocus={() => {
           if (isOpen) {
             updateDropdownPosition();
@@ -272,6 +284,7 @@ function StockAutocompleteInner({
         disabled={disabled}
         className={cn(
           AUTOCOMPLETE_INPUT_CLASS,
+          submitOnButton && "pr-24",
           isOpen && "rounded-b-none",
           className
         )}
@@ -282,9 +295,13 @@ function StockAutocompleteInner({
         aria-controls="suggestions-list"
       />
 
+      {submitOnButton && <button type="button" onMouseDown={event => event.preventDefault()} onClick={submit}
+        className="absolute right-1 top-0.5 min-h-10 rounded-md px-2 text-xs font-medium text-primary hover:bg-hover" disabled={!value.trim()}>
+        {deferIndex ? (ariaLabel === '搜索标的' ? '查找' : 'Find') : 'Search'}
+      </button>}
       {/* Loading indicator */}
       {loading && (
-        <div className="absolute right-3 top-1/2 -translate-y-1/2">
+        <div className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${submitOnButton ? "right-12" : "right-3"}`}>
           <div className="w-4 h-4 border-2 border-cyan/20 border-t-cyan rounded-full animate-spin" />
         </div>
       )}

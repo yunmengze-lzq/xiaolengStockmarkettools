@@ -20,6 +20,7 @@ export type IntelligenceSource = {
   enabled: boolean;
   market: string;
   lastStatus: string | null;
+  lastError?: string | null;
   lastFetchedAt: string | null;
 };
 

@@ -1,7 +1,7 @@
 import type React from 'react';
 import { useEffect, useState } from 'react';
-import { Home, Menu, Newspaper, BriefcaseBusiness } from 'lucide-react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { Home, Menu, Compass, ChartNoAxesCombined, BriefcaseBusiness } from 'lucide-react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Drawer } from '../common/Drawer';
 import { WorkspaceTabs } from './WorkspaceTabs';
 import { SidebarNav } from './SidebarNav';
@@ -17,6 +17,21 @@ export const Shell: React.FC<ShellProps> = ({ children }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const collapsed = false;
   const { language, t } = useUiLanguage();
+  const { pathname } = useLocation();
+  const zh = language === 'zh';
+  const marketPaths = ['/intelligence', '/screening'];
+  const researchPaths = ['/chat', '/backtest', '/skills', '/agents'];
+  const trackingPaths = ['/portfolio', '/alerts', '/decision-signals'];
+  const section = marketPaths.includes(pathname) ? 'market' : researchPaths.includes(pathname) ? 'research' : trackingPaths.includes(pathname) ? 'tracking' : pathname === '/' || pathname.startsWith('/stocks/') ? 'home' : 'more';
+  const sectionLinks = section === 'market' ? [['/intelligence', zh ? '资讯' : 'News'], ['/screening', zh ? '选股' : 'Screener']]
+    : section === 'research' ? [['/chat', zh ? '问股' : 'Ask'], ['/backtest', zh ? '量化回测' : 'Backtests'], ['/skills', 'Skill'], ['/agents', 'Agent']]
+    : [];
+  const destinations = [
+    ['home', '/', Home, zh ? '首页' : 'Home'],
+    ['market', '/intelligence', Compass, zh ? '发现机会' : 'Discover'],
+    ['research', '/chat', ChartNoAxesCombined, zh ? '分析研究' : 'Research'],
+    ['tracking', '/portfolio', BriefcaseBusiness, zh ? '跟踪管理' : 'Tracking'],
+  ] as const;
 
   useEffect(() => {
     if (!mobileOpen) {
@@ -43,7 +58,7 @@ export const Shell: React.FC<ShellProps> = ({ children }) => {
         </div>
       </div>
 
-      <div className="mx-auto flex min-h-screen w-full max-w-[1920px] px-3 py-3 sm:px-4 sm:py-4 lg:px-5">
+      <div className="mx-auto flex min-h-screen w-full max-w-[1920px] px-1.5 py-2 sm:px-4 sm:py-4 lg:px-5">
         <aside
           className={cn(
             'sticky top-3 z-40 hidden shrink-0 flex-col overflow-visible rounded-[1.15rem] border border-[var(--shell-sidebar-border)] bg-card/90 p-3 shadow-soft-card transition-[width] duration-200 lg:flex',
@@ -55,20 +70,18 @@ export const Shell: React.FC<ShellProps> = ({ children }) => {
           <SidebarNav collapsed={collapsed} onNavigate={() => setMobileOpen(false)} />
         </aside>
 
-        <main className="min-h-0 min-w-0 flex-1 pb-24 lg:pb-0 lg:pl-3">
+        <main className="min-h-0 min-w-0 flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-3">
           {window.location.hostname === 'appassets.androidplatform.net' && <p role="status" className="mb-3 rounded-lg border border-border bg-card px-3 py-2 text-xs text-secondary-text">{language === 'zh' ? '离线试用 · SPY、AAPL、600519 为模拟行情。账户、资讯和 AI 需连接服务。' : 'Offline preview · SPY, AAPL and 600519 use synthetic data. Connect a server for accounts, news and AI.'}</p>}
           <WorkspaceTabs />
+          {sectionLinks.length > 0 && <nav aria-label={zh ? '本区导航' : 'Section navigation'} className="mb-2 flex flex-wrap gap-1 rounded-lg border border-border bg-card p-0.5 lg:hidden">{sectionLinks.map(([path, label]) => <NavLink key={path} to={path} className={({ isActive }) => `flex min-h-11 items-center rounded-md px-2.5 text-xs ${isActive ? 'bg-hover font-semibold text-primary' : 'text-secondary-text'}`}>{label}</NavLink>)}</nav>}
           {children ?? <Outlet />}
         </main>
       </div>
 
-      <nav aria-label={language === 'zh' ? '手机快捷导航' : 'Mobile navigation'} className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
-        {([
-          ['/', Home, language === 'zh' ? '首页' : 'Home'],
-          ['/intelligence', Newspaper, language === 'zh' ? '资讯' : 'News'],
-          ['/portfolio', BriefcaseBusiness, language === 'zh' ? '持仓' : 'Portfolio'],
-        ] as const).map(([path, Icon, label]) => <NavLink key={path} end to={path} className={({ isActive }) => `flex min-h-14 flex-col items-center justify-center gap-1 text-xs ${isActive ? 'text-[hsl(var(--primary))]' : 'text-secondary-text'}`}><Icon className="h-5 w-5" />{label}</NavLink>)}
-        <button type="button" aria-expanded={mobileOpen} aria-label={t('layout.openNav')} onClick={() => setMobileOpen(true)} className="flex min-h-14 flex-col items-center justify-center gap-1 text-xs text-secondary-text"><Menu className="h-5 w-5" />{language === 'zh' ? '更多' : 'More'}</button>
+      <nav aria-label={zh ? '手机快捷导航' : 'Mobile navigation'} className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
+        {destinations.map(([key, path, Icon, label]) => <Link key={key} to={path} aria-current={section === key && !mobileOpen ? 'page' : undefined}
+          className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-center text-[11px] leading-tight ${section === key && !mobileOpen ? 'font-semibold text-primary' : 'text-secondary-text'}`}><Icon className="h-[18px] w-[18px]" aria-hidden="true" />{label}</Link>)}
+        <button type="button" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)} className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 text-[11px] ${mobileOpen || section === 'more' ? 'font-semibold text-primary' : 'text-secondary-text'}`}><Menu className="h-[18px] w-[18px]" aria-hidden="true" />{zh ? '更多' : 'More'}</button>
       </nav>
 
       <Drawer

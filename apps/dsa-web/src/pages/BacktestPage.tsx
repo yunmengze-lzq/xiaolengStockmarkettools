@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom';
 import { RuleBacktest } from '../components/dashboard/RuleBacktest';
 import AnalyticFigure from '../components/common/AnalyticFigure';
 import type React from 'react';
@@ -246,6 +247,7 @@ const RunSummary: React.FC<{ data: BacktestRunResponse; language: UiLanguage }> 
 // ============ Main Page ============
 
 const BacktestPage: React.FC = () => {
+  const { key: locationKey } = useLocation();
   const { language, t } = useUiLanguage();
   const text = BACKTEST_TEXT[language];
   const phaseFilterOptions = BACKTEST_PHASE_FILTER_OPTIONS[language];
@@ -353,21 +355,29 @@ const BacktestPage: React.FC = () => {
     }
   }, []);
 
-  // Initial load — fetch performance first, then filter results by its window
+  const [reportPanelOpened, setReportPanelOpened] = useState(false);
   useEffect(() => {
+    if (!reportPanelOpened) return;
+    let active = true;
     const init = async () => {
-      // Get latest performance (unfiltered returns most recent summary)
-      const overall = await backtestApi.getOverallPerformance();
-      setOverallPerf(overall);
-      // Use the summary's eval_window_days to filter results consistently
-      const windowDays = overall?.evalWindowDays;
-      if (windowDays && !evalDays) {
-        setEvalDays(String(windowDays));
+      let windowDays: number | undefined;
+      setIsLoadingPerf(true);
+      try {
+        const overall = await backtestApi.getOverallPerformance();
+        if (!active) return;
+        setOverallPerf(overall);
+        windowDays = overall?.evalWindowDays;
+        if (windowDays) setEvalDays(current => current || String(windowDays));
+      } catch (err) {
+        if (active) setPageError(getParsedApiError(err));
+      } finally {
+        if (active) setIsLoadingPerf(false);
       }
-      fetchResults(1, undefined, windowDays, undefined, undefined, 'all');
+      if (active) void fetchResults(1, undefined, windowDays, undefined, undefined, 'all');
     };
-    init();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    void init();
+    return () => { active = false; };
+  }, [reportPanelOpened, fetchResults]);
 
   // Run backtest
   const handleRun = async () => {
@@ -440,9 +450,9 @@ const BacktestPage: React.FC = () => {
     <div className="min-h-full flex flex-col rounded-[1.5rem] bg-transparent">
       <div className="px-4 pt-5">
         <h1 className="text-xl font-semibold">{language === 'zh' ? '量化回测' : 'Quantitative research · Report backtests'}</h1>
-        <RuleBacktest />
+        <RuleBacktest key={locationKey} />
       </div>
-      <details className="mx-4 rounded-xl border border-border p-3"><summary className="cursor-pointer font-semibold">{language === 'zh' ? '评估已有 AI 报告' : 'Evaluate saved AI reports'}</summary><div>
+      <details className="mx-4 rounded-xl border border-border p-3" onToggle={event => { if (event.currentTarget.open) setReportPanelOpened(true); }}><summary className="cursor-pointer font-semibold">{language === 'zh' ? '评估已有 AI 报告' : 'Evaluate saved AI reports'}</summary><div>
         <h2 className="mt-5 font-semibold">{language === 'zh' ? '历史报告回测' : 'Report backtests'}</h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-secondary-text">{language === 'zh'
           ? '已有分析报告后，选择股票与观察窗口，运行回测，查看历史建议在后续行情中的表现。想先按规则找标的，可以从策略选股开始。'
