@@ -29,6 +29,7 @@ from api.v1.schemas.stocks import (
 )
 from api.v1.schemas.history import WatchlistRequest, WatchlistResponse
 from api.v1.schemas.common import ErrorResponse
+from src.core.trading_calendar import MarketPhase, get_market_for_stock, get_market_now, infer_market_phase
 from src.services.image_stock_extractor import (
     ALLOWED_MIME,
     MAX_SIZE_BYTES,
@@ -451,6 +452,40 @@ def get_stock_profile(
         )
 
 
+@router.get("/{stock_code}/data-check", summary="检查报价和日线的数据源")
+def check_stock_data(stock_code: str):
+    from src.services.run_diagnostics import (
+        activate_run_diagnostic_context, get_current_diagnostic_context, reset_run_diagnostic_context,
+    )
+
+    from data_provider.us_index_mapping import is_us_index_code, is_us_stock_code
+
+    if not (is_us_index_code(stock_code) or is_us_stock_code(stock_code) or re.fullmatch(r"\d{4}", stock_code)):
+        _validate_and_normalize_stock_code(stock_code)
+    token = activate_run_diagnostic_context(stock_code=stock_code, scope="quote_check")
+    try:
+        service = StockService()
+        quote = service.get_realtime_quote(stock_code)
+        history = service.get_history_data(stock_code, days=60)
+        runs = get_current_diagnostic_context().provider_runs
+        return {
+            "quote": quote,
+            "history": history,
+            "attempts": [
+                {
+                    "dataset": run.data_type,
+                    "provider": run.provider,
+                    "success": run.success,
+                    "error_type": run.error_type,
+                    "error": run.error_message_sanitized,
+                }
+                for run in runs if run.data_type in {"realtime_quote", "daily_data"}
+            ],
+        }
+    finally:
+        reset_run_diagnostic_context(token)
+
+
 @router.get(
     "/{stock_code}/quote",
     response_model=StockQuote,
@@ -536,7 +571,8 @@ def get_stock_quote(stock_code: str) -> StockQuote:
 def get_stock_history(
     stock_code: str,
     period: str = Query("daily", description="K 线周期", pattern="^(daily|weekly|monthly)$"),
-    days: int = Query(30, ge=1, le=1825, description="获取天数")
+    days: int = Query(30, ge=1, le=1825, description="获取天数"),
+    completed_only: bool = False,
 ) -> StockHistoryResponse:
     """
     获取股票历史行情
@@ -561,6 +597,13 @@ def get_stock_history(
             days=days
         )
         
+        rows = result.get("data", [])
+        if completed_only and rows:
+            market = get_market_for_stock(normalize_stock_code(stock_code))
+            now = get_market_now(market)
+            if infer_market_phase(market, current_time=now) != MarketPhase.POSTMARKET:
+                rows = [row for row in rows if row["date"] < now.date().isoformat()]
+
         # 转换为响应模型
         data = [
             KLineData(
@@ -573,7 +616,7 @@ def get_stock_history(
                 amount=item.get("amount"),
                 change_percent=item.get("change_percent")
             )
-            for item in result.get("data", [])
+            for item in rows
         ]
         
         return StockHistoryResponse(

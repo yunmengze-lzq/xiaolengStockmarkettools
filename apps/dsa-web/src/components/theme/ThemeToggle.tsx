@@ -1,34 +1,12 @@
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { Check, Monitor, Moon, Sun } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useUiLanguage } from '../../contexts/UiLanguageContext';
-import type { UiTextKey } from '../../i18n/uiText';
+import { COLOR_THEMES, THEME_CHOICES } from './uiThemes';
 import { cn } from '../../utils/cn';
 
-type ThemeOption = 'light' | 'dark' | 'system';
 type ThemeToggleVariant = 'default' | 'nav' | 'rail';
-
-const THEME_OPTIONS: Array<{
-  value: ThemeOption;
-  labelKey: UiTextKey;
-  icon: typeof Sun;
-}> = [
-  { value: 'light', labelKey: 'theme.light', icon: Sun },
-  { value: 'dark', labelKey: 'theme.dark', icon: Moon },
-  { value: 'system', labelKey: 'theme.system', icon: Monitor },
-];
-
-function resolveThemeLabel(theme: string | undefined, t: (key: UiTextKey) => string) {
-  switch (theme) {
-    case 'light':
-      return t('theme.light');
-    case 'dark':
-      return t('theme.dark');
-    default:
-      return t('theme.system');
-  }
-}
 
 interface ThemeToggleProps {
   variant?: ThemeToggleVariant;
@@ -49,8 +27,8 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
   iconClassName,
   labelClassName,
 }) => {
-  const { theme, resolvedTheme, setTheme } = useTheme();
-  const { t } = useUiLanguage();
+  const { theme, setTheme } = useTheme();
+  const { t, language } = useUiLanguage();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -71,9 +49,8 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
     };
   }, [open]);
 
-  const activeTheme = (theme as ThemeOption | undefined) ?? 'system';
-  const visualTheme = resolvedTheme ?? 'dark';
-  const TriggerIcon = visualTheme === 'light' ? Sun : Moon;
+  const activeTheme = THEME_CHOICES.find(option => option.id === theme) ?? COLOR_THEMES[0];
+  const TriggerIcon = activeTheme.icon;
   const isNavVariant = variant === 'nav';
   const isRailVariant = variant === 'rail';
 
@@ -104,7 +81,7 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
         ) : isNavVariant ? (
           collapsed ? null : <span className="truncate text-[1.02rem] font-medium">{t('theme.theme')}</span>
         ) : (
-          <span className="hidden sm:inline">{resolveThemeLabel(activeTheme, t)}</span>
+          <span className="hidden sm:inline">{activeTheme[language]}</span>
         )}
       </button>
 
@@ -119,30 +96,31 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({
               : 'absolute right-0 mt-2'
           )}
         >
-          {THEME_OPTIONS.map(({ value, labelKey, icon: Icon }) => {
-            const isActive = activeTheme === value;
+          {THEME_CHOICES.map(option => {
+            const isActive = activeTheme.id === option.id;
+            const Icon = option.icon;
             return (
               <button
-                key={value}
+                key={option.id}
                 type="button"
                 role="menuitemradio"
                 aria-checked={isActive}
                 onClick={() => {
-                  setTheme(value);
+                  setTheme(option.id);
                   setOpen(false);
                 }}
                 className={cn(
-                  'flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm transition-colors',
+                  'flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
                   isActive
-                    ? 'bg-cyan/10 text-foreground'
+                    ? 'bg-primary/10 text-primary'
                     : 'text-secondary-text hover:bg-hover hover:text-foreground'
                 )}
               >
                 <span className="flex items-center gap-2">
                   <Icon className="h-4 w-4" />
-                  {t(labelKey)}
+                  {option[language]}
                 </span>
-                {isActive ? <Check className="h-4 w-4 text-cyan" /> : null}
+                {isActive ? <Check className="h-4 w-4 text-current" /> : null}
               </button>
             );
           })}

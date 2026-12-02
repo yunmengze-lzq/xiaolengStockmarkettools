@@ -3,11 +3,11 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { Bookmark, ChartCandlestick, ChevronDown, ChevronsUpDown, Clipboard, Download, FlaskConical, History, ListFilter, MessageSquareText, Plus, Send, SlidersHorizontal } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { agentApi } from '../api/agent';
 import { systemConfigApi } from '../api/systemConfig';
-import { ApiErrorAlert, Badge, Button, ConfirmDialog, EmptyState, InlineAlert, ScrollArea, Tooltip } from '../components/common';
+import { ApiErrorAlert, Badge, Button, ConfirmDialog, InlineAlert, ScrollArea, Tooltip } from '../components/common';
 import { createParsedApiError, getParsedApiError } from '../api/error';
 import type { AgentStatusResponse, SkillInfo } from '../api/agent';
 import { DashboardStateBlock } from '../components/dashboard';
@@ -33,6 +33,8 @@ import {
   resolveRegisteredIndexCanonical,
 } from '../utils/stockCode';
 import { useStockIndex } from '../hooks/useStockIndex';
+import { StockAutocomplete } from '../components/StockAutocomplete/StockAutocomplete';
+import { resolveQuoteSymbol } from '../utils/quoteSymbol';
 import { useUiLanguage } from '../contexts/UiLanguageContext';
 
 // Quick question examples shown on empty state
@@ -50,6 +52,12 @@ const QUICK_QUESTIONS: Array<{
   { label: '分析腾讯 hk00700', skill: 'bull_trend', stockContext: { stock_code: 'HK00700', stock_name: '腾讯控股' } },
   { label: '用情绪周期分析东方财富', skill: 'emotion_cycle', stockContext: { stock_code: '300059', stock_name: '东方财富' } },
 ];
+
+const STOCK_QUESTIONS = [
+  ['看走势', 'Trend', '根据近期价格和成交量，说明当前趋势以及需要验证的价位。', 'Explain the recent trend using price and volume, and name the levels to verify.'],
+  ['查近期消息', 'Recent news', '梳理近期重要公告和新闻，附日期及原始出处。', 'Summarize important recent announcements and news, with dates and original sources.'],
+  ['核对风险', 'Check risks', '列出当前主要风险、验证依据，以及什么信息会改变判断。', 'List the main risks, supporting evidence, and what would change the assessment.'],
+] as const;
 
 const MAX_SELECTED_SKILLS = 3;
 const CONTEXT_COMPRESSION_CONFIG_KEY = 'AGENT_CONTEXT_COMPRESSION_ENABLED';
@@ -88,14 +96,20 @@ const ChatPage: React.FC = () => {
   const {state: entry, search} = useLocation();
   const quantDiscussion = new URLSearchParams(search).get('workflow') === 'backtest';
   const [input, setInput] = useState<string>(() => typeof entry?.skillDraft === 'string' ? entry.skillDraft : quantDiscussion ? strategyDiscussionPrompt('', language === 'zh') : '');
+  const [stockQuery, setStockQuery] = useState('');
+  const questionRef = useRef<HTMLTextAreaElement>(null);
+  const [stockQueryError, setStockQueryError] = useState(false);
+  const [draftStock, setDraftStock] = useState<ActiveStockContext | null>(null);
+  const composeStockCode = useRef<string | null>(null);
   const draftExample = useRef<(typeof QUICK_QUESTIONS)[number] | null>(null);
   const [skills, setSkills] = useState<SkillInfo[]>([]);
   const [defaultSkillIds, setDefaultSkillIds] = useState<string[]>([]);
   const [showSkillDesc, setShowSkillDesc] = useState<string | null>(null);
-  const [mobileSkillPickerOpen, setMobileSkillPickerOpen] = useState(false);
   const [expandedThinking, setExpandedThinking] = useState<Set<string>>(new Set());
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [changingStock, setChangingStock] = useState(false);
+  const analysisOptionsRef = useRef<HTMLDetailsElement>(null);
   const [sending, setSending] = useState(false);
   const [isFollowUpContextLoading, setIsFollowUpContextLoading] = useState(false);
   const [sendToast, setSendToast] = useState<{
@@ -245,6 +259,7 @@ const ChatPage: React.FC = () => {
   const selectedSkillIds = sessionSelectedSkillIds ?? defaultSkillIds;
 
   const activeStockCode = activeStockContext?.stock_code ?? null;
+  const stockSelection = draftStock ?? activeStockContext;
 
   const syncScrollState = useCallback(() => {
     const viewport = messagesViewportRef.current;
@@ -259,7 +274,8 @@ const ChatPage: React.FC = () => {
   }, []);
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
-    messagesEndRef.current?.scrollIntoView({ behavior });
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    messagesEndRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : behavior });
   }, []);
 
   const requestScrollToBottom = useCallback((behavior: ScrollBehavior = 'auto') => {
@@ -466,6 +482,9 @@ const ChatPage: React.FC = () => {
 
   const handleStartNewChat = useCallback(() => {
     followUpContextRef.current = null;
+    composeStockCode.current = null;
+    setDraftStock(null);
+    setChangingStock(false);
     requestScrollToBottom('auto');
     useAgentChatStore.getState().startNewChat();
     setSidebarOpen(false);
@@ -477,6 +496,9 @@ const ChatPage: React.FC = () => {
       return;
     }
     followUpContextRef.current = null;
+    composeStockCode.current = null;
+    setDraftStock(null);
+    setChangingStock(false);
     requestScrollToBottom('auto');
     switchSession(targetSessionId);
     setSidebarOpen(false);
@@ -535,7 +557,10 @@ const ChatPage: React.FC = () => {
     }
 
     const hydrationToken = ++followUpHydrationTokenRef.current;
-    setInput(buildFollowUpPrompt(stock, name));
+    setDraftStock({ stock_code: stock, stock_name: name });
+    setChangingStock(false);
+    composeStockCode.current = searchParams.get('draft') === 'stock' ? stock : null;
+    if (!composeStockCode.current) setInput(buildFollowUpPrompt(stock, name));
     followUpContextRef.current = {
       stock_code: stock,
       stock_name: name,
@@ -583,7 +608,7 @@ const ChatPage: React.FC = () => {
       const contextForSend = overrideStockContext ?? (example?.label === msgText ? example.stockContext : undefined) ?? followUpContextRef.current ?? undefined;
 
       const payload = {
-        message: msgText,
+        message: composeStockCode.current && !overrideMessage ? `${composeStockCode.current} · ${msgText}` : msgText,
         session_id: sessionId,
         ...(requestedSkillIds !== null
           ? { skills: normalizeSelectedSkillIds(requestedSkillIds) }
@@ -596,10 +621,12 @@ const ChatPage: React.FC = () => {
         onAccepted: () => {
           followUpHydrationTokenRef.current += 1;
           followUpContextRef.current = null;
+          composeStockCode.current = null;
           setIsFollowUpContextLoading(false);
+          setDraftStock(null);
           draftExample.current = null;
           setInput('');
-          setMobileSkillPickerOpen(false);
+          if (analysisOptionsRef.current) analysisOptionsRef.current.open = false;
           requestScrollToBottom('smooth');
         },
       });
@@ -617,6 +644,9 @@ const ChatPage: React.FC = () => {
   const handleQuickQuestion = (q: (typeof QUICK_QUESTIONS)[0]) => {
     setSelectedSkillIds([q.skill]);
     draftExample.current = q;
+    composeStockCode.current = null;
+    followUpContextRef.current = null;
+    setDraftStock(q.stockContext ?? null);
     setInput(q.label);
   };
 
@@ -791,31 +821,14 @@ const ChatPage: React.FC = () => {
 
   const sidebarContent = (
     <>
-      <div className="flex items-center justify-between border-b border-white/5 bg-white/2 p-3.5">
-        <h2 className="text-sm font-semibold text-cyan uppercase tracking-[0.2em] flex items-center gap-2">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          历史对话
+      <div className="flex items-center justify-between gap-2 border-b border-border p-2.5">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <History className="size-4 text-primary" aria-hidden="true" />
+          {language === 'zh' ? '历史对话' : 'Chat history'}
         </h2>
-        <button
-          onClick={handleStartNewChat}
-          className="rounded-lg p-1.5 text-muted-text transition-all hover:bg-white/10 hover:text-foreground"
-          aria-label="开启新对话"
-        >
-          <svg
-            className="w-4 h-4"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 4v16m8-8H4"
-            />
-          </svg>
+        <button type="button" onClick={handleStartNewChat} className="grid size-11 shrink-0 place-items-center rounded-lg border border-border text-primary hover:bg-hover"
+          aria-label={language === 'zh' ? '开启新对话' : 'New conversation'}>
+          <Plus className="size-4" aria-hidden="true" />
         </button>
       </div>
       <ScrollArea testId="chat-session-list-scroll" viewportClassName="p-3">
@@ -894,15 +907,18 @@ const ChatPage: React.FC = () => {
 
   const selectedSkillSummary = selectedSkillIds.length > 0
     ? getSkillNames(selectedSkillIds).join('、')
-    : '通用分析';
+    : (language === 'zh' ? '通用分析' : 'General analysis');
 
   return (
     <div
       data-testid="chat-workspace"
-      className="flex h-[calc(100dvh-8.5rem)] min-h-[24rem] w-full max-w-[88rem] mx-auto min-w-0 gap-4 overflow-hidden lg:h-[calc(100dvh-5.5rem)]"
+      className={cn(
+        'chat-terminal mx-auto grid min-w-0 grid-cols-1 rounded-xl border border-border bg-card md:grid-cols-[11rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)]',
+        !messages.length && !loading && 'chat-terminal-empty',
+      )}
     >
       {/* Desktop sidebar */}
-      <div className="hidden h-full w-52 xl:w-60 flex-shrink-0 flex-col overflow-hidden rounded-[1.25rem] border border-white/8 bg-card/82 shadow-soft-card md:flex">
+      <div className="hidden min-h-0 flex-col overflow-hidden rounded-l-xl border-r border-border bg-background/60 md:flex">
         {sidebarContent}
       </div>
 
@@ -914,7 +930,7 @@ const ChatPage: React.FC = () => {
         >
           <div className="page-drawer-overlay absolute inset-0" />
           <div
-            className="absolute left-0 top-0 bottom-0 w-72 flex flex-col glass-card overflow-hidden border-r border-white/10 bg-card/90 shadow-2xl"
+            className="absolute left-0 top-0 bottom-0 w-[min(18rem,90vw)] flex flex-col overflow-hidden rounded-r-xl border-r border-border bg-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {sidebarContent}
@@ -935,58 +951,34 @@ const ChatPage: React.FC = () => {
       />
 
       {/* Main chat area */}
-      <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="mb-4 flex-shrink-0 space-y-3">
-          <div className="flex items-start justify-between gap-4">
-            <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-              <button
-                onClick={() => setSidebarOpen(true)}
-                className="md:hidden p-1.5 -ml-1 rounded-lg hover:bg-hover transition-colors text-secondary-text hover:text-foreground"
-                aria-label="历史对话"
-              >
-                <svg
-                  className="w-5 h-5"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4 6h16M4 12h16M4 18h16"
-                  />
-                </svg>
+      <div className="flex min-h-0 min-w-0 flex-col">
+        <header className="shrink-0 border-b border-border px-3 py-2.5 sm:px-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-hover text-primary">
+                <MessageSquareText className="size-5" aria-hidden="true" />
+              </span>
+              <h1 className="text-xl font-semibold tracking-tight">{quantDiscussion
+                ? (language === 'zh' ? '讨论策略' : 'Discuss strategy')
+                : (language === 'zh' ? '问股' : 'Ask a stock question')}</h1>
+              {agentStatus?.errorCode === 'backend_removed' && (
+                <Badge variant="warning" size="sm">{t('settings.agentBackendRemovedLabel')}</Badge>
+              )}
+            </div>
+            <div className="ml-auto flex items-center gap-2 md:hidden">
+              <button type="button" onClick={() => setSidebarOpen(true)}
+                className="grid size-11 place-items-center rounded-lg border border-border bg-card text-primary hover:bg-hover"
+                aria-label={language === 'zh' ? '历史对话' : 'Chat history'}>
+                <History className="size-4" aria-hidden="true" />
               </button>
-              <svg
-                className="w-6 h-6 text-cyan"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
-                />
-              </svg>
-              问股
-              {agentStatus ? (
-                <Badge
-                  variant={agentStatus.errorCode === 'backend_removed' ? 'warning' : 'history'}
-                  size="sm"
-                >
-                  {t(agentStatus.errorCode === 'backend_removed' ? 'settings.agentBackendRemovedLabel' : 'chat.defaultBackendBadge')}
-                </Badge>
-              ) : null}
-            </h1>
+            </div>
             {messages.length > 0 && (
-              <div className="flex flex-shrink-0 flex-wrap items-center justify-end gap-2">
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                 <Tooltip content="导出会话为 Markdown 文件">
                   <span className="inline-flex">
                     <Button
-                      variant="action-primary"
+                      variant="secondary"
+                      className="size-11 p-0 sm:w-auto sm:px-3"
                       size="sm"
                       onClick={() => downloadSession(messages)}
                       aria-label="导出会话为 Markdown 文件"
@@ -1004,14 +996,15 @@ const ChatPage: React.FC = () => {
                           d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
                         />
                       </svg>
-                      导出会话
+                      <span className="hidden sm:inline">{language === 'zh' ? '导出' : 'Export'}</span>
                     </Button>
                   </span>
                 </Tooltip>
                 <Tooltip content="发送到已配置的通知机器人/邮箱">
                   <span className="inline-flex">
                     <Button
-                      variant="action-primary"
+                      variant="secondary"
+                      className="size-11 p-0 sm:w-auto sm:px-3"
                       size="sm"
                       disabled={sending}
                       onClick={async () => {
@@ -1069,17 +1062,16 @@ const ChatPage: React.FC = () => {
                           />
                         </svg>
                       )}
-                      推送会话
+                      <span className="hidden sm:inline">{language === 'zh' ? '推送' : 'Send to channel'}</span>
                     </Button>
                   </span>
                 </Tooltip>
               </div>
             )}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm text-secondary-text">
-            <p>{language === 'zh' ? '提一个具体问题，发送后由已配置模型回答。' : 'Send a specific question to the configured model.'}</p>
-            <Link className="inline-flex min-h-8 items-center underline" to={activeStockCode ? `/decision-signals?stock=${encodeURIComponent(activeStockCode)}` : '/decision-signals'}>{language === 'zh' ? '查看已有 AI 建议' : 'Review saved AI signals'}</Link>
-          </div>
+          {quantDiscussion && <Link className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-primary hover:underline" to="/backtest">
+            <FlaskConical className="size-4" aria-hidden="true" />{language === 'zh' ? '返回回测' : 'Back to tests'}
+          </Link>}
           {sendToast ? (
             <InlineAlert
               variant={sendToast.type === 'success' ? 'success' : 'danger'}
@@ -1088,53 +1080,97 @@ const ChatPage: React.FC = () => {
               className="max-w-md rounded-xl px-3 py-2 text-xs shadow-none"
             />
           ) : null}
+          {!quantDiscussion && <div className="mt-2">
+            {stockSelection && <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-border bg-background/60 px-2.5">
+              <div className="min-w-0 flex-1 py-1.5">
+                <p className="text-xs text-secondary-text">{draftStock ? (language === 'zh' ? '本次提问' : 'Next question') : (language === 'zh' ? '当前股票' : 'Current stock')}</p>
+                <p className="text-sm font-semibold [overflow-wrap:anywhere]">
+                  {stockSelection.stock_name && <>{stockSelection.stock_name} <span aria-hidden="true">·</span> </>}
+                  <span className="font-mono text-xs text-primary">{stockSelection.stock_code}</span>
+                </p>
+              </div>
+              <Link to={`/stocks/${encodeURIComponent(stockSelection.stock_code)}`} className="grid size-11 shrink-0 place-items-center rounded-md text-primary hover:bg-hover"
+                aria-label={language === 'zh' ? '查看走势' : 'View chart'} title={language === 'zh' ? '查看走势' : 'View chart'}>
+                <ChartCandlestick className="size-4" aria-hidden="true" />
+              </Link>
+              <button type="button" aria-expanded={changingStock} onClick={() => setChangingStock(open => !open)}
+                className="flex min-h-11 items-center gap-1 rounded-md px-1.5 text-xs text-secondary-text hover:bg-hover">
+                <ChevronsUpDown className="size-4 text-primary" aria-hidden="true" />{language === 'zh' ? '换股票' : 'Change stock'}
+              </button>
+              {!draftStock && activeStockCode && activeStockContext?.asset_type === 'stock' && <button type="button"
+                aria-label={stockInWatchlist(activeStockCode) ? '从自选删除' : '加入自选'} title={stockInWatchlist(activeStockCode) ? '从自选删除' : '加入自选'}
+                aria-pressed={stockInWatchlist(activeStockCode)} disabled={isWatchlistActioning} onClick={() => void handleToggleWatchlist(activeStockCode)}
+                className="grid size-11 shrink-0 place-items-center rounded-md text-primary hover:bg-hover disabled:opacity-50">
+                <Bookmark className={cn('size-4', stockInWatchlist(activeStockCode) && 'fill-current')} aria-hidden="true" />
+              </button>}
+              {!draftStock && activeStockCode && <Link to={`/decision-signals?stock=${encodeURIComponent(activeStockCode)}`}
+                className="grid size-11 shrink-0 place-items-center rounded-md text-primary hover:bg-hover"
+                aria-label={language === 'zh' ? '历史信号' : 'Saved signals'} title={language === 'zh' ? '历史信号' : 'Saved signals'}>
+                <ListFilter className="size-4" aria-hidden="true" />
+              </Link>}
+              {watchlistMessage && <span role="status" className="basis-full pb-1 text-xs text-secondary-text">{watchlistMessage}</span>}
+            </div>}
+            {(!stockSelection || changingStock) && <div className={cn('max-w-xl', stockSelection && 'mt-2')}>
+            <StockAutocomplete value={stockQuery} onChange={value => { setStockQuery(value); setStockQueryError(false); }}
+              ariaLabel={language === 'zh' ? '选择要问的股票' : 'Choose a stock to ask about'}
+              placeholder={language === 'zh' ? '搜索名称或代码，如 NVDA / 0700.HK' : 'Search name or ticker, e.g. NVDA / 0700.HK'}
+              deferIndex submitOnButton onSubmit={(value, name) => {
+                const symbol = resolveQuoteSymbol(value) || resolveRegisteredIndexCanonical(stockIndex, value);
+                if (!symbol) {
+                  setStockQueryError(true);
+                  return;
+                }
+                setStockQuery('');
+                setStockQueryError(false);
+                setSearchParams({ stock: symbol, draft: 'stock', ...(name ? { name } : {}) });
+              }} />
+              {stockQueryError && <p role="alert" className="mt-1 text-xs text-warning">{language === 'zh' ? '请选择搜索结果，或直接输入股票代码。' : 'Choose a result or enter a ticker.'}</p>}
+            </div>}
+          </div>}
         </header>
 
-        <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden border border-white/6 bg-card/78 glass-card">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {/* Messages */}
           <ScrollArea
             className="relative z-10 flex-1"
             viewportRef={messagesViewportRef}
             onScroll={handleMessagesScroll}
-            viewportClassName="mx-auto w-full max-w-4xl space-y-6 p-4 md:p-6"
+            viewportClassName="mx-auto w-full max-w-4xl space-y-4 p-2.5 sm:p-4 md:p-6"
             testId="chat-message-scroll"
           >
             {messages.length === 0 && !loading ? (
-              <div className="mx-auto flex min-h-full max-w-3xl items-center justify-center">
-                <EmptyState
-                  title={language === 'zh' ? '你想了解哪只股票？' : 'Which stock do you want to research?'}
-                  description={language === 'zh' ? '输入代码和问题，也可以先点一个示例填入输入框。' : 'Enter a ticker and question, or fill the composer from an example.'}
-                  className="w-full max-w-2xl border-0 bg-transparent shadow-none"
-                  icon={(
-                    <svg
-                      className="h-8 w-8"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={1.5}
-                        d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"
-                      />
-                    </svg>
-                  )}
-                  action={(
-                    <div className="flex max-w-lg flex-wrap justify-center gap-2">
-                      {quickQuestions.map((q, i) => (
-                        <button
-                          key={i}
-                          onClick={() => handleQuickQuestion(q)}
-                          disabled={!agentAvailable}
-                          className="quick-question-btn disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          {q.label}
-                        </button>
-                      ))}
+              <div className="flex min-h-full flex-col items-start justify-center gap-2 px-1 py-3 sm:px-2">
+                {quantDiscussion ? <p className="text-sm leading-6 text-secondary-text">{language === 'zh'
+                  ? '说说你想验证的入场和退出规则。生成草稿后，可带回回测核对。'
+                  : 'Describe entry and exit rules, then take the draft back to the backtest.'}</p>
+                : <>
+                  <p className="flex items-center gap-2 text-sm font-medium text-secondary-text">
+                    <MessageSquareText className="size-4 text-primary" aria-hidden="true" />
+                    {stockSelection ? (language === 'zh' ? '你想了解什么？' : 'What would you like to research?')
+                      : (language === 'zh' ? '选一只股票，或用示例开始。' : 'Pick a stock or start with an example.')}
+                  </p>
+                  {stockSelection && <div className="flex flex-wrap gap-1.5">
+                    {STOCK_QUESTIONS.map(([zhLabel, enLabel, zhText, enText]) => <button key={enLabel} type="button"
+                      className="quick-question-btn min-h-11" onClick={() => {
+                        setInput(language === 'zh' ? zhText : enText);
+                        questionRef.current?.focus();
+                      }}>
+                      {language === 'zh' ? zhLabel : enLabel}
+                    </button>)}
+                  </div>}
+                  {!stockSelection && quickQuestions.length > 0 && <details className="group">
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-primary">
+                      {language === 'zh' ? '查看提问示例' : 'See example questions'}
+                      <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+                    </summary>
+                    <div className="flex flex-wrap gap-1.5">
+                      {quickQuestions.map(q => <button key={q.label} type="button" onClick={() => handleQuickQuestion(q)}
+                        className="quick-question-btn min-h-11 disabled:opacity-60" disabled={!agentAvailable}>
+                        {q.label}
+                      </button>)}
                     </div>
-                  )}
-                />
+                  </details>}
+                </>}
               </div>
             ) : (
               messages.map((msg) => {
@@ -1143,11 +1179,11 @@ const ChatPage: React.FC = () => {
                 return (
                 <div
                   key={msg.id}
-                  className={`flex gap-4 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}
+                  className={`flex gap-2 sm:gap-4 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}
                 >
                   <div
                     className={cn(
-                      'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[10px] font-bold shadow-sm transition-all',
+                      'hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-[10px] font-bold shadow-sm transition-all sm:flex',
                       msg.role === 'user' ? 'chat-avatar-user' : 'chat-avatar-ai'
                     )}
                   >
@@ -1155,8 +1191,8 @@ const ChatPage: React.FC = () => {
                   </div>
                   <div
                     className={cn(
-                      'group/message min-w-0 w-fit max-w-[min(100%,48rem)] overflow-hidden px-5 py-3.5 transition-colors',
-                      msg.role === 'user' ? 'chat-bubble-user' : 'chat-bubble-ai'
+                      'min-w-0 max-w-[min(100%,48rem)] overflow-hidden px-3 py-3 transition-colors sm:px-5',
+                      msg.role === 'user' ? 'chat-bubble-user w-fit' : 'chat-bubble-ai w-full'
                     )}
                   >
                     {msg.role === 'assistant' && (skillLabel || msg.backend) && (
@@ -1191,28 +1227,18 @@ const ChatPage: React.FC = () => {
                       renderThinkingDetails(msg.thinkingSteps)}
                     {msg.role === 'assistant' ? (
                       <div className="relative">
-                        <div className="chat-message-actions">
-                          <button
-                            type="button"
-                            onClick={() => copyMessageToClipboard(msg.id, msg.content)}
-                            className="chat-copy-btn"
-                            aria-label={copiedMessages.has(msg.id) ? text.copied : text.copy}
-                          >
-                            {copiedMessages.has(msg.id) ? text.copied : text.copy}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => downloadMessageAsMarkdown(msg)}
-                            className="chat-copy-btn"
-                            aria-label="导出此条消息为 Markdown"
-                          >
-                            导出
-                          </button>
+                        <div className="chat-prose min-w-0 [overflow-wrap:anywhere]">
+                          <Markdown remarkPlugins={[remarkGfm]}>{msg.content}</Markdown>
                         </div>
-                        <div className="chat-prose min-w-0 break-words sm:pr-24">
-                          <Markdown remarkPlugins={[remarkGfm]}>
-                            {msg.content}
-                          </Markdown>
+                        <div className="chat-message-actions">
+                          <button type="button" onClick={() => copyMessageToClipboard(msg.id, msg.content)}
+                            className="chat-copy-btn" aria-label={copiedMessages.has(msg.id) ? text.copied : text.copy}>
+                            <Clipboard className="size-3.5" aria-hidden="true" />{copiedMessages.has(msg.id) ? text.copied : text.copy}
+                          </button>
+                          <button type="button" onClick={() => downloadMessageAsMarkdown(msg)}
+                            className="chat-copy-btn" aria-label="导出此条消息为 Markdown">
+                            <Download className="size-3.5" aria-hidden="true" />{language === 'zh' ? '导出' : 'Export'}
+                          </button>
                         </div>
                         {strategyDraft && <Link to="/backtest" state={{ strategyDraft }} className="btn-secondary mt-2 min-h-11">{language === 'zh' ? '载入草稿，核对参数' : 'Load draft and review inputs'}</Link>}
                       </div>
@@ -1239,7 +1265,7 @@ const ChatPage: React.FC = () => {
                 <div className="w-8 h-8 rounded-full bg-elevated text-foreground flex items-center justify-center flex-shrink-0 text-xs font-bold">
                   AI
                 </div>
-                <div className="min-w-[200px] max-w-[min(100%,48rem)] overflow-hidden rounded-2xl rounded-tl-sm border border-white/6 bg-card/72 px-5 py-4">
+                <div className="min-w-[200px] max-w-[min(100%,48rem)] overflow-hidden rounded-2xl rounded-tl-sm border border-border bg-card px-5 py-4">
                   <div className="flex items-center gap-2.5 text-sm text-secondary-text">
                     <div className="relative w-4 h-4 flex-shrink-0">
                       <div className="absolute inset-0 rounded-full border-2 border-cyan/20" />
@@ -1286,8 +1312,8 @@ const ChatPage: React.FC = () => {
           )}
 
           {/* Input area */}
-          <div className="border-t border-white/6 bg-card/88 p-4 md:p-6 relative z-20">
-            <div className="space-y-3">
+          <div className="relative z-20 shrink-0 rounded-b-xl border-t border-border bg-background/35 p-2.5 sm:p-4">
+            <div className="mx-auto max-w-4xl space-y-2">
               {chatError ? <ApiErrorAlert error={chatError.code === 'backend_removed'
                 ? { ...chatError, title: t('settings.agentBackendRemovedLabel'), message: t('settings.agentBackendRemoved') }
                 : chatError} /> : null}
@@ -1347,10 +1373,15 @@ const ChatPage: React.FC = () => {
                   className="rounded-xl px-3 py-2 text-xs shadow-none"
                 />
               ) : null}
-              <details className="rounded-xl border border-border bg-card px-3">
-                <summary className="cursor-pointer py-2 text-sm font-medium text-foreground">分析方式（可选） · {selectedSkillSummary}</summary>
-                <div className="max-h-[30dvh] space-y-2 overflow-y-auto pb-2">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/6 bg-surface/25 px-3 py-2">
+              <details ref={analysisOptionsRef} className="group rounded-lg open:border open:border-border open:bg-card">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-1.5 py-2 text-sm font-medium text-foreground">
+                  <SlidersHorizontal className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                  <span>{language === 'zh' ? '分析方式' : 'Analysis options'}</span>
+                  <span className="min-w-0 flex-1 truncate text-xs text-secondary-text">{selectedSkillSummary}</span>
+                  <ChevronDown className="size-4 shrink-0 text-secondary-text transition-transform group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <div className="panel-enter max-h-[30dvh] space-y-2 overflow-y-auto overscroll-contain border-t border-border px-2.5 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background px-3 py-2">
                 <label
                   className={cn(
                     'inline-flex items-center gap-2 text-sm',
@@ -1387,34 +1418,10 @@ const ChatPage: React.FC = () => {
               ) : null}
               {skills.length > 0 && (
                 <div className="space-y-2">
-                  <button
-                    type="button"
-                    className="home-surface-button flex h-10 w-full items-center justify-between gap-3 rounded-xl px-3 text-left text-sm text-foreground md:hidden"
-                    aria-label={mobileSkillPickerOpen ? '收起策略选择' : '展开策略选择'}
-                    aria-expanded={mobileSkillPickerOpen}
-                    aria-controls="chat-skill-picker-panel"
-                    onClick={() => setMobileSkillPickerOpen((open) => !open)}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <SlidersHorizontal className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-                      <span className="flex-shrink-0 font-medium">策略</span>
-                      <span className="truncate text-xs text-muted-text">{selectedSkillSummary}</span>
-                    </span>
-                    <ChevronDown
-                      className={cn(
-                        'h-4 w-4 flex-shrink-0 text-muted-text transition-transform',
-                        mobileSkillPickerOpen ? 'rotate-180' : '',
-                      )}
-                      aria-hidden="true"
-                    />
-                  </button>
                   <div
                     id="chat-skill-picker-panel"
                     data-testid="chat-skill-picker-panel"
-                    className={cn(
-                      mobileSkillPickerOpen ? 'flex' : 'hidden',
-                      'max-h-40 flex-wrap items-start gap-x-5 gap-y-2 overflow-y-auto rounded-xl border border-white/6 bg-surface/25 px-3 py-2 md:flex md:max-h-none md:overflow-visible md:border-0 md:bg-transparent md:p-0',
-                    )}
+                    className="flex flex-wrap items-start gap-x-4 gap-y-2"
                   >
                     <span className="text-xs text-muted-text font-medium uppercase tracking-wider flex-shrink-0 mt-1">
                       策略
@@ -1473,35 +1480,19 @@ const ChatPage: React.FC = () => {
 
                 </div>
               </details>
-            <div className="text-xs text-muted-text" aria-label={t('chat.currentObjectLabel')}>
+            <div className="sr-only" aria-label={t('chat.currentObjectLabel')}>
               {activeStockContext
                 ? t('chat.currentObject', { object: `${activeStockContext.stock_name ? `${activeStockContext.stock_name} · ` : ''}${activeStockContext.stock_code}` })
                 : t(stateContract === 'legacy' ? 'chat.objectUnconfirmedLegacy' : 'chat.objectUnconfirmed')}
             </div>
-            {activeStockCode && activeStockContext?.asset_type === 'stock' && (
-              <div className="flex items-center gap-2">
-                <button type="button" className="btn-secondary text-xs" onClick={() => navigate(`/stocks/${encodeURIComponent(activeStockCode)}`)}>{activeStockCode} · 查看量价走势</button>
-                <Button
-                  variant="secondary"
-                  size="xsm"
-                  isLoading={isWatchlistActioning}
-                  onClick={() => void handleToggleWatchlist(activeStockCode)}
-                  className="text-[11px]"
-                >
-                  {stockInWatchlist(activeStockCode) ? '从自选删除' : '加入自选'}
-                </Button>
-                {watchlistMessage && (
-                  <span className="text-[11px] text-secondary-text animate-in fade-in">{watchlistMessage}</span>
-                )}
-              </div>
-            )}
-
-              <div className="flex items-end gap-2 rounded-2xl border border-border bg-background px-2 py-2 focus-within:border-[hsl(var(--primary))]">
+              <div className="flex items-end gap-2 rounded-xl border border-border bg-card p-1.5 focus-within:border-primary">
                 <textarea
+                  ref={questionRef}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder="例如：分析 600519 近期走弱的原因"
+                  aria-label={quantDiscussion ? (language === 'zh' ? '策略问题' : 'Strategy question') : (language === 'zh' ? '股票问题' : 'Stock question')}
+                  placeholder={quantDiscussion ? (language === 'zh' ? '描述想验证的交易规则' : 'Describe a rule to test') : (language === 'zh' ? '输入一个具体问题' : 'Ask a specific question')}
                   disabled={loading || !agentAvailable}
                   rows={1}
                   className="min-w-0 flex-1 min-h-[44px] max-h-[200px] rounded-xl bg-transparent px-2 py-2.5 text-sm transition-all focus:outline-none resize-none disabled:cursor-not-allowed disabled:opacity-60"
@@ -1517,9 +1508,10 @@ const ChatPage: React.FC = () => {
                     onClick={() => handleSend()}
                     disabled={!input.trim() || loading || !agentAvailable}
                     isLoading={loading}
-                    className="btn-primary flex-shrink-0"
+                    className="min-h-11 shrink-0"
                   >
-                    发送
+                    <span className="action-icon"><Send className="size-4" aria-hidden="true" /></span>
+                    {language === 'zh' ? '发送' : 'Send'}
                   </Button>
 
               </div>

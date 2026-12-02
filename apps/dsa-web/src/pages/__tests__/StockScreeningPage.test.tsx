@@ -1,9 +1,13 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render as renderComponent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import type { ScreeningHotspotDetail } from '../../api/screening';
 import { UiLanguageProvider } from '../../contexts/UiLanguageContext';
 import { UiLanguageToggle } from '../../components/i18n/UiLanguageToggle';
 import StockScreeningPage from '../StockScreeningPage';
+
+const render = (element: ReactNode) => renderComponent(<MemoryRouter>{element}</MemoryRouter>);
 
 const {
   enableScreening,
@@ -1061,11 +1065,12 @@ describe('StockScreeningPage', () => {
 
     expect(await screen.findByText('选股已开启')).toBeInTheDocument();
 
-    const marketSelect = screen.getByLabelText('市场') as HTMLSelectElement;
-    expect(Array.from(marketSelect.options).map((option) => option.value)).toEqual(['cn']);
+    expect(screen.getByRole('button', { name: 'A 股' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '美股' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '港股' })).toBeInTheDocument();
 
     const strategySelect = screen.getByLabelText('策略') as HTMLSelectElement;
-    expect(Array.from(strategySelect.options).map((option) => option.textContent)).toEqual([
+    expect(Array.from(strategySelect.options).filter(option => option.value).map(option => option.textContent)).toEqual([
       '平衡选股',
       '资金热度',
       '双低',
@@ -1086,6 +1091,28 @@ describe('StockScreeningPage', () => {
       strategy: 'shrink_pullback',
       maxResults: 3,
     });
+  });
+
+  it('offers market-specific rules and submits the selected Hong Kong market', async () => {
+    getScreeningStatus.mockResolvedValue({ enabled: true, available: true });
+    screenStocks.mockResolvedValue({ candidates: [], candidateCount: 0 });
+    getStrategies.mockResolvedValueOnce({
+      strategies: [
+        { id: 'dual_low', name: '双低', marketScope: ['cn'] },
+        { id: 'market_momentum', name: '量价动能', marketScope: ['hk', 'us'] },
+      ],
+    });
+    render(<StockScreeningPage />);
+    const strategy = await screen.findByLabelText<HTMLSelectElement>('策略');
+    await waitFor(() => expect(strategy.value).toBe('dual_low'));
+    fireEvent.click(screen.getByRole('button', { name: '美股' }));
+    expect(strategy.value).toBe('market_momentum');
+    expect(within(strategy).queryByRole('option', { name: '双低' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '港股' }));
+    fireEvent.click(screen.getByRole('button', { name: '运行选股' }));
+    await waitFor(() => expect(screenStocks).toHaveBeenCalledWith(expect.objectContaining({
+      market: 'hk', strategy: 'market_momentum',
+    })));
   });
 
   it('clears previous screening candidates when strategy changes', async () => {
@@ -1121,12 +1148,12 @@ describe('StockScreeningPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /运行选股/ }));
 
     expect(await screen.findByText('旧策略股票')).toBeInTheDocument();
-    expect(screen.getByText('选股完成')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '选股结果' })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('策略'), { target: { value: 'capital_heat' } });
 
     expect(screen.queryByText('旧策略股票')).not.toBeInTheDocument();
-    expect(screen.queryByText('选股完成')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '选股结果' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('策略')).toHaveValue('capital_heat');
   });
 
@@ -1168,11 +1195,7 @@ describe('StockScreeningPage', () => {
     expect(await screen.findByText('选股已开启')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /运行选股/ }));
     expect(await screen.findByText('贵州茅台')).toBeInTheDocument();
-    const expandButton = screen.queryByRole('button', { name: '展开查看' });
-    if (expandButton) {
-      fireEvent.click(expandButton);
-    }
-    fireEvent.click(screen.getByRole('button', { name: '进一步深度分析' }));
+    fireEvent.click(screen.getByRole('button', { name: '分析 贵州茅台' }));
 
     expect(navigate).toHaveBeenCalledWith('/', {
       state: {
@@ -1247,7 +1270,7 @@ describe('StockScreeningPage', () => {
     render(<StockScreeningPage />);
 
     expect(await screen.findByText('恢复后的候选')).toBeInTheDocument();
-    expect(screen.getByText('选股完成')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '选股结果' })).toBeInTheDocument();
     // 方案A：任务完成后保留 runId（而非清空），刷新后可从 history API 恢复
     expect(window.sessionStorage.getItem('dsa.screening.activeScreenTask.v1')).toContain('screen-task-1');
   });
@@ -1469,6 +1492,7 @@ describe('StockScreeningPage', () => {
 
     // 先点 run-a（capital_heat，请求挂起），再点 run-b（dual_low）
     fireEvent.click(await screen.findByText('capital_heat'));
+    fireEvent.click(screen.getByText('历史记录', { selector: 'summary span' }));
     fireEvent.click(screen.getByRole('button', { name: /Dual Low/ }));
     await waitFor(() => expect(getRun).toHaveBeenLastCalledWith('run-b'));
 
@@ -1990,6 +2014,7 @@ describe('StockScreeningPage', () => {
     render(<StockScreeningPage />);
     expect(await screen.findByText('选股已开启')).toBeInTheDocument();
     // 自动恢复 run-a 仍在飞行时，用户点开历史里的 run-b
+    fireEvent.click(screen.getByText('历史记录', { selector: 'summary span' }));
     fireEvent.click(await screen.findByRole('button', { name: /Dual Low/ }));
     // 先让过期的自动恢复 run-a 结束（其响应已被 request-id 判定为过期）
     resolveRunA({
@@ -2019,7 +2044,7 @@ describe('StockScreeningPage', () => {
     await act(async () => {});
     // 过期 finally 不清共享 loading：表单仍处于禁用态（按钮在 loading 时渲染为 spinner，
     // 故用市场下拉框断言），页面也未切到任何历史结果
-    expect(screen.getByLabelText('市场')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'A 股' })).toBeDisabled();
     expect(screen.queryByText(/Dual Low · A 股/)).not.toBeInTheDocument();
     expect(screen.queryByText(/自定义策略 \(capital_heat\)/)).not.toBeInTheDocument();
     // 随后 run-b 正常返回：结果恢复，loading 由本次请求自己收口
@@ -2048,7 +2073,7 @@ describe('StockScreeningPage', () => {
       },
     });
     expect(await screen.findByText(/Dual Low · A 股/)).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByLabelText('市场')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'A 股' })).toBeEnabled());
   });
   it('polls a newly submitted task immediately while a stale auto-restore request is still pending', async () => {
     // 回归 OR-COR-2c71d8af：handleSubmit 必须解除自动恢复门闩并作废飞行中的恢复请求，
@@ -2124,6 +2149,7 @@ describe('StockScreeningPage', () => {
     render(<StockScreeningPage />);
     expect(await screen.findByText('选股已开启')).toBeInTheDocument();
     // 自动恢复挂起时，用户先打开历史 run-b（正常返回并由该请求自身收口 loading）
+    fireEvent.click(screen.getByText('历史记录', { selector: 'summary span' }));
     fireEvent.click(await screen.findByRole('button', { name: /Dual Low/ }));
     expect(await screen.findByText(/Dual Low · A 股/)).toBeInTheDocument();
     // 随即发起新任务：轮询必须立即启动，不被仍挂起的自动恢复门闩阻塞

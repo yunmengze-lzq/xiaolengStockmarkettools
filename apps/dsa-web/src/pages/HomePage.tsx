@@ -1,9 +1,9 @@
-import { quoteShortcuts, resolveQuoteSymbol } from '../utils/quoteSymbol';
+import { resolveQuoteSymbol } from '../utils/quoteSymbol';
 import { MacroWorkspace } from '../components/dashboard/MacroWorkspace';
 import { PriceWorkspace } from './StockPricePage';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, BarChart3, Bookmark, ChartCandlestick, Globe2, History, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, BarChart3, Bookmark, ChartCandlestick, FileText, Globe2, History, MessageSquareText, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getParsedApiError, type ParsedApiError } from '../api/error';
 import { analysisApi, DuplicateTaskError } from '../api/analysis';
@@ -309,23 +309,19 @@ const HomePage: React.FC = () => {
   const [runFlowDrawer, setRunFlowDrawer] = useState<RunFlowDrawerState>({ open: false });
   const [duplicateBannerVisible, setDuplicateBannerVisible] = useState(false);
   const [sidebarWorkspaceTab, setSidebarWorkspaceTab] = useState<HomeWorkspaceTab>('watchlist');
-  const [chartSymbol, setChartSymbol] = useState(() => sessionStorage.getItem('dsa.last-symbol') || '');
-  const [requestedReport, setRequestedReport] = useState(false);
-  useEffect(() => { if (chartSymbol) sessionStorage.setItem('dsa.last-symbol', chartSymbol); }, [chartSymbol]);
   const homeParams = new URLSearchParams(location.search);
   const actionMode = homeParams.get('workspace') === 'market' ? 'market' : 'stock';
   const analysisView = homeParams.get('view') === 'analysis';
   const linkedSymbol = resolveQuoteSymbol(homeParams.get('symbol') ?? '');
   const [quoteInputError, setQuoteInputError] = useState(false);
+  const [editingAnalysis, setEditingAnalysis] = useState(false);
+  useEffect(() => setEditingAnalysis(false), [location.search]);
   const changeQuoteSymbol = (value: string) => {
     const symbol = resolveQuoteSymbol(value);
     setQuoteInputError(!symbol);
     if (!symbol) return;
-    setRequestedReport(false); setChartSymbol(symbol); setQuery('');
-    if (linkedSymbol) {
-      homeParams.delete('symbol');
-      navigate({ pathname: '/', search: homeParams.toString() }, { replace: true });
-    }
+    setQuery('');
+    navigate(`/?symbol=${encodeURIComponent(symbol)}`);
   };
   const [isTaskPanelCollapsed, setIsTaskPanelCollapsed] = useState<boolean>(() => (
     readTaskPanelCollapsedPreference() ?? false
@@ -367,13 +363,14 @@ const HomePage: React.FC = () => {
       return;
     }
 
+    const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'instant' : 'smooth';
     if (typeof scrollContainer.scrollIntoView === 'function') {
-      scrollContainer.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      scrollContainer.scrollIntoView({ block: 'start', behavior });
       return;
     }
 
     if (typeof scrollContainer.scrollTo === 'function') {
-      scrollContainer.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollContainer.scrollTo({ top: 0, behavior });
       return;
     }
 
@@ -609,10 +606,22 @@ const HomePage: React.FC = () => {
     setTodayAnalysisRefreshVersion((version) => version + 1);
   }, []);
 
+  const analysisSymbolRef = useRef<string | null>(null);
+  useEffect(() => {
+    analysisSymbolRef.current = analysisView && actionMode === 'stock' ? linkedSymbol : null;
+  }, [actionMode, analysisView, linkedSymbol]);
+
+  const refreshCompletedAnalysis = useCallback((task: TaskInfo) => {
+    const taskKey = getStockCodeKey(task.stockCode, task.assetType);
+    return refreshHistoryForCompletedTask(task, () => Boolean(
+      analysisSymbolRef.current && getStockCodeKey(analysisSymbolRef.current, task.assetType) === taskKey,
+    ));
+  }, [refreshHistoryForCompletedTask]);
+
   useDashboardLifecycle({
     loadInitialHistory,
     refreshHistory,
-    refreshHistoryForCompletedTask,
+    refreshHistoryForCompletedTask: refreshCompletedAnalysis,
     loadMarketReviewHistory,
     refreshMarketReviewHistory,
     loadStockBar,
@@ -767,10 +776,10 @@ const HomePage: React.FC = () => {
 
   const handleHistoryItemClick = useCallback((recordId: number) => {
     clearMarketReviewState();
-    navigate(marketReviewHistoryItems.some(row => row.id === recordId) ? '/?workspace=market&view=analysis' : '/?view=analysis');
     const stock = stockBarItems.find(row => row.id === recordId && row.stockCode !== 'MARKET');
-    if (stock) setChartSymbol(stock.stockCode);
-    setRequestedReport(true);
+    navigate(marketReviewHistoryItems.some(row => row.id === recordId)
+      ? '/?workspace=market&view=analysis'
+      : stock ? `/?view=analysis&symbol=${encodeURIComponent(stock.stockCode)}` : '/?view=analysis');
     void selectHistoryItem(recordId);
     setSidebarOpen(false);
   }, [clearMarketReviewState, selectHistoryItem, marketReviewHistoryItems, stockBarItems, navigate]);
@@ -779,11 +788,9 @@ const HomePage: React.FC = () => {
     clearMarketReviewState();
     setMarketHistoryOpen(false);
     setSidebarOpen(false);
-    setRequestedReport(true);
     if (report.reportType === 'market_review' || report.stockCode === 'MARKET') {
       navigate('/?workspace=market&view=analysis');
     } else {
-      setChartSymbol(report.stockCode);
       navigate(`/?view=analysis&symbol=${encodeURIComponent(report.stockCode)}`);
     }
     void selectHistoryItem(report.id);
@@ -840,9 +847,11 @@ const HomePage: React.FC = () => {
       return;
     }
     const stockName = typeof state?.stockName === 'string' ? state.stockName.trim() : '';
-    setChartSymbol(stockCode);
     setQuery('');
-    navigate(state?.autoAnalyze ? '/?view=analysis' : location.pathname + location.search, { replace: true, state: null });
+    const nextParams = new URLSearchParams(location.search);
+    nextParams.set('symbol', stockCode);
+    if (state?.autoAnalyze) nextParams.set('view', 'analysis');
+    navigate({ pathname: location.pathname, search: nextParams.toString() }, { replace: true, state: null });
     if (state?.autoAnalyze) {
       handleSubmitAnalysis(stockCode, stockName || undefined, 'import', state.skills);
     }
@@ -1367,11 +1376,24 @@ const HomePage: React.FC = () => {
 
   const individualStockItems = useMemo(() => stockBarItems.filter(row => row.stockCode !== 'MARKET'), [stockBarItems]);
 
-  const chartSymbols = Array.from(new Set([
-    ...(!isMarketReviewHistoryReport && selectedReport?.meta.stockCode ? [selectedReport.meta.stockCode] : []),
-    ...watchlistState.watchlistCodes, ...individualStockItems.map(row => row.stockCode), chartSymbol, 'SPY', ...quoteShortcuts.map(item => item.code),
-  ].filter(Boolean)));
-  const displayedSymbol = linkedSymbol ?? (chartSymbols.includes(chartSymbol) ? chartSymbol : chartSymbols[0]);
+  const displayedSymbol = linkedSymbol || (analysisView && !isMarketReviewHistoryReport ? selectedReport?.meta.stockCode : undefined);
+  const currentTask = analysisView && actionMode === 'stock' && displayedSymbol
+    ? activeTasks.find(task => (task.status === 'pending' || task.status === 'processing')
+        && getStockCodeKey(task.stockCode, task.assetType) === getStockCodeKey(displayedSymbol, task.assetType))
+    : undefined;
+  const showSavedReport = !hasLiveMarketResult && !isLoadingReport && Boolean(
+    selectedReport && reportMatchesWorkspace && (actionMode === 'market' || selectedReport.meta.stockCode === displayedSymbol),
+  );
+  const showResult = analysisView && (showSavedReport || hasLiveMarketResult);
+  const showAnalysisForm = analysisView && (!showResult || editingAnalysis);
+  const resultKey = hasLiveMarketResult ? marketReviewReport || marketReviewPayload : showSavedReport ? selectedReport?.meta.id : null;
+  useEffect(() => {
+    if (!resultKey) return;
+    const frame = window.requestAnimationFrame(() => {
+      dashboardScrollRef.current?.scrollIntoView?.({ block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [resultKey]);
 
   const sidebarContent = (
       <div className="flex h-full min-h-0 flex-col gap-2">
@@ -1417,13 +1439,14 @@ const HomePage: React.FC = () => {
   const quotePath = linkedSymbol ? `/?symbol=${encodeURIComponent(linkedSymbol)}` : '/';
   const currentQuotePath = actionMode === 'market' ? marketPath : quotePath;
   const openWatchlist = () => { setSidebarWorkspaceTab('watchlist'); setSidebarOpen(true); };
-  const actions = [
-    { title: zh ? '个股分析' : 'Stock analysis', description: displayedSymbol, kind: 'stock', icon: ChartCandlestick, to: `/?view=analysis&symbol=${encodeURIComponent(displayedSymbol)}` },
-    { title: zh ? '自选与报告' : 'Watchlist & reports', description: zh ? '自选、今日任务、历史报告' : 'Watchlist, tasks and saved reports', kind: 'watchlist', icon: Bookmark, run: openWatchlist },
-    { title: zh ? '大盘分析' : 'Market analysis', description: zh ? '选市场，生成复盘' : 'Choose markets to review', kind: 'market', icon: Globe2, to: marketPath + '&view=analysis' },
-    { title: zh ? '大盘历史' : 'Market history', description: zh ? '按日期查阅大盘复盘' : 'Browse saved market reviews', kind: 'history', icon: History, run: () => setMarketHistoryOpen(true) },
-  ] as const;
-
+  const ArchiveIcon = actionMode === 'market' ? History : Bookmark;
+  const archiveLabel = actionMode === 'market' ? (zh ? '大盘历史' : 'Market history') : (zh ? '自选与报告' : 'Watchlist & reports');
+  const archiveButton = (
+    <button type="button" onClick={actionMode === 'market' ? () => setMarketHistoryOpen(true) : openWatchlist} className="btn-secondary text-sm">
+      <span className="action-icon"><ArchiveIcon className="size-4" aria-hidden="true" /></span>
+      {archiveLabel}
+    </button>
+  );
 
   return (
     <div
@@ -1431,14 +1454,17 @@ const HomePage: React.FC = () => {
       className="flex w-full flex-col gap-4 md:flex-row md:items-start"
     >
       <div className="mx-auto flex min-w-0 w-full max-w-6xl flex-1 flex-col">
-        <header className={`relative z-30 space-y-3 rounded-xl border bg-card p-3 sm:space-y-4 sm:p-5 ${analysisView ? 'border-primary/40 border-l-2' : 'border-border'}`}>
+        <header className={`relative z-30 space-y-2 rounded-xl border bg-card p-3 sm:space-y-3 sm:p-5 ${analysisView && !showResult ? 'border-primary/40' : 'border-border'}`}>
           {!analysisView ? (
-            <h1 className="text-lg font-semibold sm:text-2xl">{zh ? '行情工作台' : 'Market workspace'}</h1>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <h1 className="text-lg font-semibold sm:text-2xl">{actionMode === 'market' ? (zh ? '市场大盘' : 'Market overview') : (zh ? '行情工作台' : 'Market workspace')}</h1>
+              {archiveButton}
+            </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-x-3">
               <Link to={currentQuotePath} className="inline-flex min-h-11 items-center gap-2 text-sm text-secondary-text hover:text-foreground"><ArrowLeft className="h-4 w-4" />{actionMode === 'market' ? (zh ? '返回大盘' : 'Back to market overview') : (zh ? '返回行情' : 'Back to quotes')}</Link>
-              <button type="button" onClick={actionMode === 'market' ? () => setMarketHistoryOpen(true) : openWatchlist} className="btn-secondary min-h-11 text-sm">{actionMode === 'market' ? (zh ? '大盘历史' : 'Market history') : (zh ? '自选与报告' : 'Watchlist & reports')}</button>
-              <h1 className="mt-1 flex w-full items-center gap-2 text-lg font-semibold sm:text-2xl"><Sparkles className="h-5 w-5 text-primary" aria-hidden="true" />{actionMode === 'market' ? (zh ? '大盘分析' : 'Market analysis') : (zh ? '个股分析' : 'Stock analysis')}</h1>
+              {archiveButton}
+              <h1 className="mt-1 flex w-full items-center gap-2 text-lg font-semibold sm:text-2xl"><Sparkles className="h-5 w-5 text-primary" aria-hidden="true" />{showResult ? (zh ? '分析结果' : 'Analysis results') : actionMode === 'market' ? (zh ? '大盘分析' : 'Market analysis') : (zh ? '个股分析' : 'Stock analysis')}</h1>
             </div>
           )}
           {!analysisView && (
@@ -1454,17 +1480,22 @@ const HomePage: React.FC = () => {
             <div className="space-y-2">
               <StockAutocomplete value={query} onChange={value => { setQuery(value); setQuoteInputError(false); }} onSubmit={changeQuoteSymbol} deferIndex submitOnButton ariaLabel={zh ? '搜索标的' : 'Search symbols'} placeholder={zh ? '股票、ETF 或指数，如 QQQ、英伟达' : 'Ticker or name, e.g. QQQ, NVIDIA'} />
               {quoteInputError && <p role="status" className="text-xs text-warning">{zh ? '请从联想列表选择标的，或输入市场代码。' : 'Choose a suggestion or enter a ticker.'}</p>}
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                {quoteShortcuts.map(item => <button key={item.code} type="button" onClick={() => changeQuoteSymbol(item.code)} aria-pressed={displayedSymbol === item.code} className={`min-h-11 rounded-md border px-2.5 sm:min-h-9 ${displayedSymbol === item.code ? 'border-primary bg-hover text-primary' : 'border-border text-secondary-text'}`}>{item[uiLanguage]}</button>)}
-                <select aria-label={zh ? '切换自选标的' : 'Switch watchlist symbol'} value={displayedSymbol} onChange={e => changeQuoteSymbol(e.target.value)} className="min-h-11 max-w-28 rounded-md border border-border bg-card px-2 sm:min-h-9">{Array.from(new Set([displayedSymbol, ...chartSymbols])).map(code => <option key={code}>{code}</option>)}</select>
-              </div>
             </div>
           )}
-          {analysisView && actionMode === 'stock' && (
+          {!analysisView && actionMode === 'market' && <Link to={marketPath + '&view=analysis'} className="btn-primary text-sm">
+            <span className="action-icon"><Globe2 className="size-4" aria-hidden="true" /></span>{zh ? '大盘分析' : 'Market analysis'}
+          </Link>}
+          {showResult && (
+            <button type="button" aria-expanded={editingAnalysis} onClick={() => setEditingAnalysis(value => !value)} className="btn-secondary text-sm">
+              <SlidersHorizontal className="size-4 text-primary" aria-hidden="true" />
+              {editingAnalysis ? (zh ? '收起设置' : 'Hide settings') : (zh ? '调整分析设置' : 'Analysis settings')}
+            </button>
+          )}
+          {showAnalysisForm && actionMode === 'stock' && displayedSymbol && (
             <>
               <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-3">
                 <p className="text-sm text-secondary-text">{zh ? '分析对象' : 'Research symbol'} <strong className="ml-1 font-mono text-foreground">{displayedSymbol}</strong></p>
-                <Link to={quotePath} className="inline-flex min-h-11 items-center text-xs text-primary underline">{zh ? '换一只' : 'Change symbol'}</Link>
+                <Link to="/" className="inline-flex min-h-11 items-center text-xs text-primary underline">{zh ? '换一只' : 'Change symbol'}</Link>
               </div>
               <div className="grid min-w-0 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
                 <label className="min-w-0 text-sm font-medium">
@@ -1473,14 +1504,18 @@ const HomePage: React.FC = () => {
                     {strategyOptions.map(option => <option key={option.id || 'default'} value={option.id}>{option.name}</option>)}
                   </select>
                 </label>
-                <button type="button" onClick={() => { setRequestedReport(true); handleSubmitAnalysis(displayedSymbol); }} disabled={!displayedSymbol || isAnalyzing} className="btn-primary min-h-11">
-                  {isAnalyzing ? t('home.analyzing') : (zh ? '开始分析' : 'Generate research report')}
+                <button type="button" onClick={() => handleSubmitAnalysis(displayedSymbol)} disabled={isAnalyzing || Boolean(currentTask)} className="btn-primary text-sm">
+                  <span className="action-icon"><Sparkles className="size-4" aria-hidden="true" /></span>
+                  {isAnalyzing || currentTask ? t('home.analyzing') : (zh ? '开始分析' : 'Generate research report')}
                 </button>
               </div>
               <p className="text-xs leading-5 text-secondary-text">{strategyOptions.find(option => option.id === selectedStrategyId)?.description}</p>
             </>
           )}
-          {actionMode === 'market' && (analysisView ? (
+          {showAnalysisForm && actionMode === 'stock' && !displayedSymbol && (
+            <Link to="/" className="inline-flex min-h-11 items-center text-sm text-primary underline">{zh ? '先搜索要分析的股票、ETF 或指数' : 'Search for a stock, ETF or index first'}</Link>
+          )}
+          {actionMode === 'market' && showAnalysisForm && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2.5">
               <MarketReviewRegionSelector value={marketReviewRegionOverride} disabled={isSubmittingMarketReview} onChange={setMarketReviewRegionOverride} />
@@ -1493,36 +1528,11 @@ const HomePage: React.FC = () => {
                 setMarketReviewApproach(approach); setMarketReviewIndicators(indicators);
               }} />
               <Button type="button" variant="primary" size="md" isLoading={isSubmittingMarketReview} loadingText={t('home.submitMarketReview')} onClick={() => void handleTriggerMarketReview()} className="min-h-11 flex-1 whitespace-nowrap sm:flex-none">
+                <span className="action-icon"><Globe2 className="size-4" aria-hidden="true" /></span>
                 {t('home.marketReview')}
               </Button>
             </div>
-          ) : (
-            <p className="text-sm text-secondary-text">{zh ? '查看指数、黄金和美债走势。' : 'View indices, gold and Treasury yields.'}</p>
-          ))}
-          {!analysisView && <section aria-label={actionMode === 'market' ? (zh ? '大盘操作' : 'Market actions') : (zh ? '个股操作' : 'Stock actions')} className="grid grid-cols-2 gap-2 sm:max-w-xl sm:gap-2.5">
-            {actions.filter(action => actionMode === 'market' ? (action.kind === 'market' || action.kind === 'history') : (action.kind === 'stock' || action.kind === 'watchlist')).map(action => {
-              const Icon = action.icon;
-              const ai = 'to' in action;
-              const theme = {
-                stock: 'border-primary/50 bg-gradient-to-br from-primary/20 to-primary/5 text-primary hover:border-primary',
-                watchlist: 'border-border bg-background text-foreground hover:border-primary/50 hover:bg-hover',
-                market: 'border-primary/35 bg-gradient-to-bl from-primary/10 to-card text-primary hover:border-primary',
-                history: 'border-border bg-elevated text-secondary-text hover:border-primary/50 hover:bg-hover',
-              }[action.kind];
-              const style = `group relative grid min-h-[4.5rem] min-w-0 content-center gap-1.5 rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-[5rem] sm:px-3 ${theme}`;
-              const content = <>
-                <span className={`flex h-7 w-7 items-center justify-center rounded-md ${ai ? 'bg-primary/15' : 'border border-border bg-card'}`}>
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                </span>
-                {ai ? <Sparkles className="absolute right-2.5 top-2.5 h-3.5 w-3.5 opacity-80" aria-hidden="true" /> : <ArrowUpRight className="absolute right-2.5 top-2.5 h-3.5 w-3.5 opacity-55" aria-hidden="true" />}
-                <span className="truncate text-sm font-semibold">{action.title}</span>
-                <span className="truncate text-xs text-secondary-text">{action.description}</span>
-              </>;
-              return 'to' in action
-                ? <Link key={action.kind} to={action.to} className={style}>{content}</Link>
-                : <button key={action.kind} type="button" className={style} onClick={action.run}>{content}</button>;
-            })}
-          </section>}
+          )}
         </header>
 
         {analysisView && (inputError || (duplicateError && duplicateBannerVisible)) ? (
@@ -1556,7 +1566,7 @@ const HomePage: React.FC = () => {
           </div>
         ) : null}
 
-        {analysisView && setupNeedsAction ? (
+        {showAnalysisForm && setupNeedsAction ? (
           <div className="px-1 pt-2">
             <InlineAlert
               variant="warning"
@@ -1600,10 +1610,25 @@ const HomePage: React.FC = () => {
             data-testid="home-dashboard-scroll"
             className="min-w-0 flex-1 scroll-mt-4 overflow-visible pb-4 sm:px-3 sm:pb-8"
           >
-            {!analysisView && (actionMode === 'stock' ? <section className="mb-5" aria-label={uiLanguage === 'zh' ? '个股行情' : 'Stock quotes'}>
-              <PriceWorkspace key={displayedSymbol} stockCode={displayedSymbol} embedded />
-            </section> : <MacroWorkspace />)}
+            {!analysisView && actionMode === 'stock' && displayedSymbol && (
+              <section className="mb-5 space-y-2" aria-label={zh ? '个股行情' : 'Stock quotes'}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button type="button" className="min-h-11 px-2 text-sm text-secondary-text hover:text-foreground" onClick={() => navigate('/')}>{zh ? '清除当前行情' : 'Clear quote'}</button>
+                  <Link to={`/?view=analysis&symbol=${encodeURIComponent(displayedSymbol)}`} className="btn-primary text-sm">
+                    <span className="action-icon"><ChartCandlestick className="size-4" aria-hidden="true" /></span>{zh ? '个股分析' : 'Stock analysis'}
+                  </Link>
+                </div>
+                <PriceWorkspace key={displayedSymbol} stockCode={displayedSymbol} embedded />
+              </section>
+            )}
+            {!analysisView && actionMode === 'market' && <MacroWorkspace />}
             {analysisView && <>
+
+            {currentTask && (
+              <div role="status" className="mb-3 rounded-lg border border-border bg-card px-3 py-2 text-sm text-secondary-text">
+                {currentTask.status === 'pending' ? (zh ? '分析已排队' : 'Analysis queued') : (zh ? '分析正在运行' : 'Analysis running')}
+              </div>
+            )}
 
             {actionMode === 'market' && marketReviewNotice ? (
               <div className="mb-3">
@@ -1647,51 +1672,37 @@ const HomePage: React.FC = () => {
               <div className="flex h-full flex-col items-center justify-center">
                 <DashboardStateBlock title={t('home.loadingReport')} loading />
               </div>
-            ) : !hasLiveMarketResult && selectedReport && reportMatchesWorkspace && (actionMode === 'market' || selectedReport.meta.stockCode === displayedSymbol) ? (
-              <details className="rounded-xl border border-border bg-card p-4" open={requestedReport || isHistoryTrendOpen || undefined}>
-                <summary className="cursor-pointer py-2 font-semibold">{uiLanguage === 'zh' ? '查看研究报告' : 'View research report'} · {selectedReport.meta.stockName || selectedReport.meta.stockCode}</summary>
-                <div className={isHistoryTrendOpen ? 'max-w-6xl space-y-4 pb-8' : 'max-w-4xl space-y-4 pb-8'}>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  {!isMarketReviewHistoryReport ? (
-                    <>
+            ) : showSavedReport && selectedReport ? (
+              <section className="min-w-0 space-y-3" aria-label={uiLanguage === 'zh' ? '研究报告' : 'Research report'}>
+                <div className={`min-w-0 space-y-3 sm:space-y-4 ${isHistoryTrendOpen ? 'max-w-6xl' : 'max-w-4xl'}`}>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    disabled={selectedReport.meta.id === undefined}
+                    onClick={openMarkdownDrawer}
+                  >
+                    <span className="action-icon"><FileText className="size-4" aria-hidden="true" /></span>
+                    {t('home.fullReport')}
+                  </Button>
+                  {!isMarketReviewHistoryReport && (
                       <Button
-                        variant="home-action-ai"
-                        size="sm"
-                        disabled={isAnalyzing || selectedReport.meta.id === undefined}
-                        onClick={handleReanalyze}
-                      >
-                        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                        </svg>
-                        {t('home.reanalyze')}
-                      </Button>
-                      <Button
-                        variant="home-action-ai"
-                        size="sm"
+                        variant="secondary"
+                        size="lg"
                         disabled={selectedReport.meta.id === undefined}
                         onClick={handleAskFollowUp}
                       >
-                        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                        </svg>
+                        <span className="action-icon"><MessageSquareText className="size-4" aria-hidden="true" /></span>
                         {t('home.askAi')}
                       </Button>
-                    </>
-                  ) : (
-                    <Button
-                      variant="home-action-ai"
-                      size="sm"
-                      disabled={isSubmittingMarketReview}
-                      isLoading={isSubmittingMarketReview}
-                      loadingText={t('home.submitMarketReview')}
-                      onClick={() => void handleTriggerMarketReview()}
-                    >
-                      <BarChart3 className="h-4 w-4" />
-                      {t('home.rerunMarketReview')}
-                    </Button>
                   )}
+                  <details className="w-full sm:w-auto">
+                    <summary className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 px-2 text-sm text-secondary-text hover:text-foreground">
+                      <span aria-hidden="true">+</span>{zh ? '更多操作' : 'More actions'}
+                    </summary>
+                    <div className="flex flex-wrap gap-1 border-l border-border pl-2">
                   <Button
-                    variant="home-action-ai"
+                    variant="ghost"
                     size="sm"
                     disabled={selectedReport.meta.id === undefined || isHistoryTrendUnavailable}
                     className={isHistoryTrendOpen ? 'border-primary/70 bg-primary/15 text-primary shadow-glow-cyan' : undefined}
@@ -1708,7 +1719,7 @@ const HomePage: React.FC = () => {
                   </Button>
                   {!isMarketReviewHistoryReport && selectedReport.meta.stockCode ? (
                     <Button
-                      variant="home-action-ai"
+                      variant="ghost"
                       size="sm"
                       onClick={() => navigate(`/stocks/${encodeURIComponent(selectedReport.meta.stockCode)}`)}
                     >
@@ -1716,17 +1727,33 @@ const HomePage: React.FC = () => {
                       {t('home.priceChart')}
                     </Button>
                   ) : null}
-                  <Button
-                    variant="home-action-ai"
-                    size="sm"
-                    disabled={selectedReport.meta.id === undefined}
-                    onClick={openMarkdownDrawer}
-                  >
-                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
-                    {t('home.fullReport')}
-                  </Button>
+                  {!isMarketReviewHistoryReport ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={isAnalyzing || Boolean(currentTask) || selectedReport.meta.id === undefined}
+                        onClick={handleReanalyze}
+                      >
+                        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                        {t('home.reanalyze')}
+                      </Button>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={isSubmittingMarketReview}
+                      isLoading={isSubmittingMarketReview}
+                      loadingText={t('home.submitMarketReview')}
+                      onClick={() => void handleTriggerMarketReview()}
+                    >
+                      <BarChart3 className="h-4 w-4" />
+                      {t('home.rerunMarketReview')}
+                    </Button>
+                  )}
+                    </div>
+                  </details>
                 </div>
                 {isHistoryTrendOpen ? (
                   <StockHistoryTrendDrawer
@@ -1758,7 +1785,7 @@ const HomePage: React.FC = () => {
                     }}
                   />
                 )}
-              </div></details>
+              </div></section>
             ) : null}
             </>}
           </section>

@@ -7,11 +7,10 @@ import type { UiTextKey } from '../../i18n/uiText';
 const labels: Record<string, UiTextKey> = {
   '/backtest': 'layout.nav.backtest',
   '/intelligence': 'layout.nav.intelligence',
-  '/chat': 'layout.nav.chat',
   '/portfolio': 'layout.nav.portfolio',
   '/screening': 'layout.nav.screening',
+  '/chat': 'layout.nav.chat',
   '/skills': 'layout.nav.skills',
-  '/agents': 'layout.nav.agents',
   '/data': 'layout.nav.dataCenter',
   '/usage': 'layout.nav.usage',
   '/settings': 'layout.nav.settings',
@@ -21,9 +20,10 @@ const storageKey = 'dsa.workspace-tabs';
 function readTabs(): string[] {
   try {
     const tabs: unknown = JSON.parse(sessionStorage.getItem(storageKey) || '[]');
-    return Array.isArray(tabs) ? tabs.filter((path): path is string =>
-      typeof path === 'string' && (Object.hasOwn(labels, path) || /^\/stocks\/[\w.%^=-]+$/.test(path) || path === '/?workspace=market'),
-    ) : [];
+    if (!Array.isArray(tabs)) return [];
+    return [...new Set(tabs.filter((path): path is string => typeof path === 'string')
+      .map(path => path === '/agents' ? '/skills' : path)
+      .filter(path => Object.hasOwn(labels, path) || /^\/stocks\/[\w.%^=-]+$/.test(path) || path === '/?workspace=market'))];
   } catch {
     return [];
   }
@@ -35,9 +35,12 @@ export function WorkspaceTabs() {
   const { language, t } = useUiLanguage();
   const zh = language === 'zh';
   const [tabs, setTabs] = useState(readTabs);
+  const [mobileExpanded, setMobileExpanded] = useState(false);
   const selected = useRef<HTMLAnchorElement>(null);
+  const [researchView, setResearchView] = useState(pathname === '/agents' ? '/agents' : '/skills');
+  const quantDiscussion = pathname === '/chat' && new URLSearchParams(search).get('workflow') === 'backtest';
   const active = pathname === '/' && new URLSearchParams(search).get('workspace') === 'market'
-    ? '/?workspace=market' : pathname;
+    ? '/?workspace=market' : pathname === '/agents' ? '/skills' : quantDiscussion ? '/backtest' : pathname;
   const trackable = Object.hasOwn(labels, active) || active.startsWith('/stocks/') || active === '/?workspace=market';
   const visible = trackable && !tabs.includes(active) ? [...tabs, active] : tabs;
 
@@ -52,23 +55,37 @@ export function WorkspaceTabs() {
   }, [active, trackable]);
 
   useEffect(() => { sessionStorage.setItem(storageKey, JSON.stringify(tabs)); }, [tabs]);
+  useEffect(() => {
+    if (pathname === '/skills' || pathname === '/agents') queueMicrotask(() => setResearchView(pathname));
+  }, [pathname]);
+
+  function target(path: string) {
+    return path === '/skills' ? researchView : path;
+  }
 
   function close(path: string) {
     const remaining = visible.filter(tab => tab !== path);
     setTabs(remaining);
-    if (path === active) navigate(remaining[visible.indexOf(path) - 1] ?? remaining[0] ?? '/', { replace: true });
+    if (path === active) {
+      const next = remaining[visible.indexOf(path) - 1] ?? remaining[0] ?? '/';
+      navigate(target(next), { replace: true });
+    }
   }
 
   if (!visible.length) return null;
-  return <nav aria-label={zh ? '已打开的页面' : 'Open pages'} className="mb-2 flex min-w-0 gap-1 overflow-x-auto border-b border-border pb-1 sm:mb-3 sm:gap-1.5 sm:pb-2">
+  return <div className="mb-2 lg:mb-3">
+    <button type="button" aria-expanded={mobileExpanded} className="min-h-10 cursor-pointer px-2 text-xs text-secondary-text lg:hidden"
+      onClick={() => setMobileExpanded(open => !open)}>{zh ? '打开的页面' : 'Open pages'} · {visible.length + 1}</button>
+    <nav aria-label={zh ? '已打开的页面' : 'Open pages'} className={`${mobileExpanded ? 'flex' : 'hidden'} min-w-0 gap-1 overflow-x-auto border-b border-border pb-1 sm:gap-1.5 sm:pb-2 lg:flex`}>
     {['/', ...visible].map(path => {
       const label = path === '/' ? (zh ? '首页' : 'Home') : path === '/?workspace=market'
         ? (zh ? '大盘' : 'Markets') : labels[path] ? t(labels[path]) : decodeURIComponent(path.slice('/stocks/'.length));
       const current = active === path;
       return <div key={path} className={`flex shrink-0 items-center rounded-lg border text-sm ${current ? 'border-primary/40 bg-hover text-foreground' : 'border-transparent text-secondary-text'}`}>
-        <Link to={path} ref={current ? selected : undefined} aria-current={current ? 'page' : undefined} className="flex min-h-10 items-center px-2 text-xs sm:min-h-11 sm:px-3 sm:text-sm">{label}</Link>
+        <Link to={target(path)} ref={current ? selected : undefined} aria-current={current ? 'page' : undefined} className="flex min-h-10 items-center px-2 text-xs sm:min-h-11 sm:px-3 sm:text-sm">{label}</Link>
         {path !== '/' && <button type="button" onClick={() => close(path)} aria-label={zh ? `关闭 ${label}` : `Close ${label}`} className="flex h-10 w-9 sm:h-11 sm:w-10 items-center justify-center rounded-r-lg hover:bg-hover"><X className="h-4 w-4" /></button>}
       </div>;
     })}
-  </nav>;
+    </nav>
+  </div>;
 }

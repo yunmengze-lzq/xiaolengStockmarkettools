@@ -44,7 +44,7 @@ def generate_briefs(now=None):
                 continue
             seen.add(row.url)
             official = bool(_authority(row.url) and _authority(row.url) == _authority(feed_url))
-            item = {"title": row.title, "source": row.source_name, "url": row.url,
+            item = {"id": row.id, "title": row.title, "source": row.source_name, "url": row.url,
                     "published": row.published_at.isoformat() + "Z" if row.published_at else None,
                     "official": official, "summary": re.sub(r"<[^>]+>", "", row.summary or "").strip()[:200]}
             entries.append(item)

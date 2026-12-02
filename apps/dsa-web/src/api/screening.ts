@@ -9,6 +9,76 @@ let screeningVariantSessionSeed = '';
 export const SCREENING_CONFIG_CHANGED_EVENT = 'screening-config-changed';
 export const SYSTEM_CONFIG_CHANGED_EVENT = 'dsa-system-config-changed';
 
+export type MarketThemeNews = {
+  status: 'available' | 'unavailable' | 'no_results';
+  routes: { date: string; title: string; description: string; source: string; url: string }[];
+};
+
+export type MarketThemePerformance = {
+  market: 'hk' | 'us';
+  benchmark: string;
+  source: string;
+  asOf: string | null;
+  fetchedAt: string | null;
+  cacheUsed: boolean;
+  refreshFailed: boolean;
+  items: {
+    symbol: string;
+    nameZh: string;
+    nameEn: string;
+    changePct: number | null;
+    fiveSessionPct: number | null;
+    relativePct: number | null;
+    heatScore?: number | null;
+    trendScore?: number | null;
+    persistenceScore?: number | null;
+    activityScore?: number | null;
+    breadthScore?: number | null;
+    volumeRatio?: number | null;
+    scoreStatus?: 'available' | 'partial' | 'unavailable';
+    stage?: 'leading' | 'broadening' | 'diverging' | 'cooling' | 'watch' | null;
+    sampleCount?: number;
+    sampleSize?: number;
+    listedCount?: number | null;
+    sameMarketCount?: number | null;
+    holdingsAsOf?: string | null;
+    holdingsSource?: string | null;
+    holdingsSourceUrl?: string | null;
+    fullDisclosure?: boolean;
+    candidates?: MarketThemeConstituents['items'];
+    leaders?: { symbol: string; name: string; nameZh: string | null }[];
+    timeline?: { date: string; changePct: number; relativePct: number }[];
+    activityTimeline?: (
+      { date: string; event: 'current'; heatScore: number; stage: NonNullable<MarketThemePerformance['items'][number]['stage']>; upCount: number; pricedCount: number }
+      | { date: string; event: 'outperformed' | 'underperformed'; relativePct: number }
+    )[];
+  }[];
+};
+
+export type MarketThemeConstituents = {
+  symbol: string;
+  source: string;
+  sourceUrl: string;
+  holdingsAsOf: string | null;
+  listedCount: number;
+  sameMarketCount: number;
+  fullDisclosure?: boolean;
+  cacheUsed: boolean;
+  status: 'ok' | 'stale' | 'unavailable';
+  items: {
+    symbol: string;
+    name: string;
+    market: 'cn' | 'hk' | 'us' | 'jp' | 'tw' | 'kr';
+    weightPct: number;
+    nameZh: string | null;
+    asOf?: string | null;
+    changePct: number | null;
+    fiveSessionPct: number | null;
+    heatScore?: number | null;
+    role?: 'leader' | 'follower' | 'laggard' | 'watch' | null;
+  }[];
+};
+
 export type ScreeningStatus = {
   enabled: boolean;
   available: boolean;
@@ -225,6 +295,7 @@ export type ScreeningScreenResponse = {
   strategy?: string;
   market?: string;
   snapshotCount?: number;
+  snapshotSource?: string;
   afterFilterCount?: number;
   llmRanked?: boolean;
   llmMarketView?: string;
@@ -422,6 +493,31 @@ export const screeningApi = {
   async getStrategies(): Promise<ScreeningStrategiesResponse> {
     const response = await apiClient.get<Record<string, unknown>>('/api/v1/screening/strategies', { timeout: SCREENING_REQUEST_TIMEOUT_MS });
     return toCamelCase<ScreeningStrategiesResponse>(response.data);
+  },
+
+  async getThemePerformance(market: 'hk' | 'us', signal: AbortSignal, refresh = false): Promise<MarketThemePerformance> {
+    const response = await apiClient.get<Record<string, unknown>>('/api/v1/screening/theme-performance', {
+      params: { market, refresh, cache_only: !refresh },
+      timeout: 90000,
+      signal,
+    });
+    return toCamelCase<MarketThemePerformance>(response.data);
+  },
+
+  async getThemeConstituents(market: 'hk' | 'us', symbol: string, signal: AbortSignal, refresh = false, allHoldings = false): Promise<MarketThemeConstituents> {
+    const response = await apiClient.get<Record<string, unknown>>(`/api/v1/screening/theme-performance/${encodeURIComponent(symbol)}`, {
+      params: { market, refresh, all_holdings: allHoldings, cache_only: !refresh && allHoldings },
+      timeout: 45000,
+      signal,
+    });
+    return toCamelCase<MarketThemeConstituents>(response.data);
+  },
+
+  async getThemeNews(market: 'hk' | 'us', symbol: string, signal: AbortSignal): Promise<MarketThemeNews> {
+    const response = await apiClient.get<Record<string, unknown>>(`/api/v1/screening/theme-performance/${encodeURIComponent(symbol)}/news`, {
+      params: { market }, timeout: 45000, signal,
+    });
+    return toCamelCase<MarketThemeNews>(response.data);
   },
 
   async getHotspots(payload: { provider?: string; top?: number; refresh?: boolean; includeDetails?: boolean } = {}): Promise<ScreeningHotspotsResponse> {

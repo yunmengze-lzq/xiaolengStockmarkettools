@@ -1,0 +1,21 @@
+name: market_liquidity
+display_name: 成交活跃
+description: 在当日涨跌幅介于 −3% 与 +3% 的代码中，按成交额比较活跃度
+version: "1"
+category: momentum
+tags: [liquidity]
+analysis_skills: [bull_trend]
+
+screening:
+  enabled: true
+  market_scope: [us, hk]
+  hard_filters:
+    exclude_st: false
+    price_min: 0.01
+    amount_min: 1
+    change_pct_min: -3
+    change_pct_max: 3
+  factor_weights:
+    liquidity: 1.0
+  ranking_hints: 在已通过的候选中优先解释成交额和涨跌幅，缺失的估值或新闻不得推测。
+  max_output: 10

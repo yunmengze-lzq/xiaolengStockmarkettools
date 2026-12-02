@@ -1,0 +1,22 @@
+name: market_momentum
+display_name: 量价动能
+description: 按可得行情的涨跌幅与成交额筛选，覆盖股票及数据源支持的 ETF
+version: "1"
+category: momentum
+tags: [momentum, liquidity]
+analysis_skills: [bull_trend]
+
+screening:
+  enabled: true
+  market_scope: [us, hk]
+  hard_filters:
+    exclude_st: false
+    price_min: 0.01
+    amount_min: 1
+    change_pct_min: 0
+    change_pct_max: 12
+  factor_weights:
+    momentum: 0.55
+    liquidity: 0.45
+  ranking_hints: 优先比较最近交易日的价格动能和成交额。不要推测数据源缺少的估值指标。
+  max_output: 10

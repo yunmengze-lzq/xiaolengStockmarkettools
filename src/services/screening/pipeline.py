@@ -79,7 +79,7 @@ def screen(
 
     Args:
         strategy: Strategy name (matches a YAML file in strategies/).
-        market: Market scope, currently only "cn".
+        market: Market scope ("cn", "hk", or "us").
         max_output: Override max output count from strategy.
         use_llm: Whether to use LLM for L2 ranking.
         llm_context: Optional market/news/theme context supplied to the LLM ranker.
@@ -112,8 +112,8 @@ def screen(
     if config is None:
         config = Config.from_env()
 
-    if market not in ("cn", "us"):
-        raise ValueError(f"Unsupported market: {market!r} (supported: cn, us)")
+    if market not in ("cn", "hk", "us"):
+        raise ValueError(f"Unsupported market: {market!r} (supported: cn, hk, us)")
 
     run_id = uuid.uuid4().hex[:12]
     degradation: list[str] = []
@@ -167,7 +167,9 @@ def screen(
         else config.industry_provider
     )
     effective_industry_provider = str(effective_industry_provider or "none").strip().lower()
-    if effective_industry_map_files or effective_industry_provider not in {"", "none", "off", "false"}:
+    if market == "cn" and (
+        effective_industry_map_files or effective_industry_provider not in {"", "none", "off", "false"}
+    ):
         snapshot_df, industry_notes = enrich_industry_concepts(
             snapshot_df,
             map_files=effective_industry_map_files,

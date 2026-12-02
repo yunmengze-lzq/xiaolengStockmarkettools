@@ -343,7 +343,7 @@ class _HotspotSearchAugmentation:
     status: str
 
 
-def _build_hotspot_event_routes_from_search(topic: str) -> _HotspotSearchAugmentation:
+def search_hotspot_news(topic: str, *, market: str = "cn") -> _HotspotSearchAugmentation:
     topic_text = _env_text(topic)
     if not topic_text:
         return _HotspotSearchAugmentation(routes=[], status="unavailable")
@@ -358,7 +358,11 @@ def _build_hotspot_event_routes_from_search(topic: str) -> _HotspotSearchAugment
         response = service.search_topic_news_bounded(
             topic_text,
             max_results=3,
-            focus_keywords=[f'"{topic_text}"', "A股", "最新消息", "催化"],
+            focus_keywords=[f'"{topic_text}"', *{
+                "cn": ["A股", "最新消息", "催化"],
+                "hk": ["Hong Kong stocks", "market news"],
+                "us": ["US stocks", "sector news"],
+            }[market]],
             # Bounded search owns a killable subprocess and therefore always
             # needs a concrete hard deadline. Disabling the caller-side
             # screening guard falls back to this safety ceiling.
@@ -386,14 +390,10 @@ def _build_hotspot_event_routes_from_search(topic: str) -> _HotspotSearchAugment
             continue
         published = _env_text(getattr(result, "published_date", ""))
         source = _env_text(getattr(result, "source", "")) or _env_text(getattr(response, "provider", "")) or "news_search"
-        description = _summarize_hotspot_news_event(
-            topic=topic_text,
-            title=title,
-            snippet=snippet,
-        )
+        description = _summarize_hotspot_news_event(topic=topic_text, title=title, snippet=snippet) if market == "cn" else _compact_hotspot_news_text(title=title, snippet=snippet)
         if not description:
             continue
-        date = _extract_date_text(published) or _extract_date_text(description) or today
+        date = _extract_date_text(published) or _extract_date_text(description) or (today if market == "cn" else "")
         routes.append({
             "title": _truncate_text(title, 48) or "消息催化",
             "description": description,
@@ -409,6 +409,10 @@ def _build_hotspot_event_routes_from_search(topic: str) -> _HotspotSearchAugment
         routes=routes,
         status="available" if routes else "no_results",
     )
+
+
+def _build_hotspot_event_routes_from_search(topic: str) -> _HotspotSearchAugmentation:
+    return search_hotspot_news(topic)
 
 
 def _normalize_external_http_url(value: Any) -> str:
@@ -894,6 +898,7 @@ class ScreeningService:
             "contract_version": engine_status.get("contract_version"),
             "version": engine_status.get("version"),
             "strategy_count": engine_status.get("strategy_count"),
+            "supported_markets": engine_status.get("supported_markets", []),
             "reference_project": engine_status.get("reference_project"),
             "reference_revision": engine_status.get("reference_revision"),
         }
@@ -1583,6 +1588,7 @@ def _call_screening_status() -> Dict[str, Any]:
         "version": SCREENING_VERSION,
         "contract_version": SCREENING_CONTRACT_VERSION,
         "strategy_count": strategy_count,
+        "supported_markets": ["cn", "hk", "us"],
         "reference_project": REFERENCE_PROJECT,
         "reference_revision": REFERENCE_REVISION,
     }

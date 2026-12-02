@@ -19,6 +19,8 @@ export type IntelligenceSource = {
   sourceType: string;
   enabled: boolean;
   market: string;
+  scopeType?: string;
+  scopeValue?: string | null;
   lastStatus: string | null;
   lastError?: string | null;
   lastFetchedAt: string | null;
@@ -27,7 +29,7 @@ export type IntelligenceSource = {
 type ListResponse<T> = { items: T[]; total: number };
 
 export const intelligenceApi = {
-  async configureSource(payload: { name: string; url: string; market: string; source_type: string }, preview: boolean) {
+  async configureSource(payload: { name: string; url: string; market: string; source_type: string; scope_type: 'market' | 'symbol'; scope_value?: string }, preview: boolean) {
     const response = await apiClient.post(preview ? '/api/v1/intelligence/sources/test' : '/api/v1/intelligence/sources', payload);
     return { count: Number(response.data.fetched_count ?? 0), samples: (response.data.sample_items ?? []) as { title: string }[], id: Number(response.data.id) };
   },
@@ -54,7 +56,12 @@ export const intelligenceApi = {
     return toCamelCase<ListResponse<IntelligenceSource>>(response.data);
   },
 
+  async translateItem(id: number): Promise<{ title: string; summary: string }> {
+    const { data } = await apiClient.post<{ title: string; summary: string }>(`/api/v1/intelligence/items/${id}/translate`);
+    return data;
+  },
+
   async fetchEnabled(): Promise<void> {
-    await apiClient.post('/api/v1/intelligence/sources/fetch-enabled');
+    await apiClient.post('/api/v1/intelligence/sources/fetch-enabled', undefined, { timeout: 90000 });
   },
 };

@@ -3,21 +3,21 @@ import type React from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
-  Bookmark,
+  ChartCandlestick,
   Building2,
-  CheckCircle2,
   ChevronDown,
   CircleAlert,
   Clock3,
   Droplet,
   Factory,
-  Flame,
   Gem,
   Landmark,
   Pickaxe,
   Plane,
   Play,
-  PlusCircle,
+  Globe2,
+  ScanSearch,
+  MessageSquareText,
   RefreshCw,
   Search,
   Shield,
@@ -27,7 +27,7 @@ import {
   Utensils,
   Wrench,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   screeningApi,
   type ScreeningCandidate,
@@ -44,30 +44,18 @@ import { getParsedApiError, toApiErrorMessage, type ParsedApiError } from '../ap
 import { useUiLanguage } from '../contexts/UiLanguageContext';
 import type { UiLanguage } from '../i18n/uiText';
 import { SCREENING_TEXT, screeningText, type ScreeningTextKey } from '../locales/screening';
+import { MarketThemePerformance } from '../components/dashboard/MarketThemePerformance';
+import { HotspotCard, HotspotDetailPanel, HotspotGrid, HotspotPanel, HotspotStockRow, HotspotTimeline, HotspotTimelineEntry, hotspotStockActionClass } from '../components/dashboard/HotspotPanel';
 import { AppPage, Button, InlineAlert, Select } from '../components/common';
 
-const MARKET_IDS = ['cn'];
+const MARKET_IDS = ['cn', 'hk', 'us'] as const;
+const supportsMarket = (item: ScreeningStrategy, market: string) =>
+  item.marketScope?.length ? item.marketScope.includes(market) : item.market ? item.market === market : market === 'cn';
+const pickDefaultStrategy = (options: ScreeningStrategy[], market: string) =>
+  options.find(item => item.id === (market === 'cn' ? 'dual_low' : 'market_momentum'))?.id || options[0]?.id || '';
 const SCREEN_TASK_STORAGE_KEY = 'dsa.screening.activeScreenTask.v1';
 const SCREEN_TASK_POLL_INTERVAL_MS = 2000;
 const CUSTOM_STRATEGY_OPTION_VALUE = '__custom_strategy__';
-const STRATEGY_CATEGORY_LABELS: Record<string, ScreeningTextKey> = {
-  framework: 'framework',
-  income: 'income',
-  momentum: 'momentum',
-  quality: 'quality',
-  reversal: 'reversal',
-  trend: 'trend',
-  value: 'value',
-};
-
-const formatStrategyCategory = (language: UiLanguage, value?: string) => {
-  const normalized = value?.trim();
-  if (!normalized) {
-    return SCREENING_TEXT[language].custom;
-  }
-  return SCREENING_TEXT[language][STRATEGY_CATEGORY_LABELS[normalized.toLowerCase()]] || normalized;
-};
-
 type PersistedScreenTask = {
   taskId: string;
   runId?: string;
@@ -100,7 +88,9 @@ const formatHistoryStrategyName = (language: UiLanguage, strategyId: string, str
 };
 
 const formatHistoryMarketLabel = (language: UiLanguage, marketId: string | null | undefined): string =>
-  marketId === 'cn' ? SCREENING_TEXT[language].marketA : marketId || 'cn';
+  marketId === 'hk' ? (language === 'zh' ? '港股' : 'Hong Kong')
+    : marketId === 'us' ? (language === 'zh' ? '美股' : 'US')
+    : !marketId || marketId === 'cn' ? SCREENING_TEXT[language].marketA : marketId;
 
 const readPersistedScreenTask = (): PersistedScreenTask | null => {
   if (typeof window === 'undefined') {
@@ -813,47 +803,33 @@ const getHotspotStrength = (language: UiLanguage, item: ScreeningHotspot, index:
     return { label: SCREENING_TEXT[language].leadingStrength, className: 'bg-red-500/10 text-red-500' };
   }
   if (heat >= 80 || changePct >= 5) {
-    return { label: SCREENING_TEXT[language].strong, className: 'bg-blue-500/10 text-blue-500' };
+    return { label: SCREENING_TEXT[language].strong, className: 'bg-primary/12 text-primary' };
   }
-  return { label: SCREENING_TEXT[language].moderateStrength, className: 'bg-cyan/10 text-cyan' };
+  return { label: SCREENING_TEXT[language].moderateStrength, className: 'bg-primary/10 text-primary' };
 };
 
 const HOTSPOT_ICON_RULES: Array<{
   pattern: RegExp;
   icon: React.ComponentType<{ className?: string }>;
-  className: string;
 }> = [
-  { pattern: /金|银|铜|铝|铅|锌|钼|钴|镍|贵金属|矿|有色/, icon: Pickaxe, className: 'bg-orange-500/10 text-orange-500' },
-  { pattern: /黄金|珠宝/, icon: Gem, className: 'bg-amber-500/10 text-amber-500' },
-  { pattern: /油|气|能源|煤/, icon: Droplet, className: 'bg-yellow-700/10 text-yellow-700' },
-  { pattern: /金融|券商|银行|保险|资本/, icon: Landmark, className: 'bg-orange-500/10 text-orange-500' },
-  { pattern: /航空|机场|航天|运输/, icon: Plane, className: 'bg-blue-500/10 text-blue-500' },
-  { pattern: /林业|农业|种植/, icon: Trees, className: 'bg-emerald-500/10 text-emerald-500' },
-  { pattern: /医疗|诊断|卫生|医药/, icon: Stethoscope, className: 'bg-teal-500/10 text-teal-500' },
-  { pattern: /食品|餐饮|酒/, icon: Utensils, className: 'bg-violet-500/10 text-violet-500' },
-  { pattern: /工业|制造|修理|机械|设备/, icon: Wrench, className: 'bg-blue-500/10 text-blue-500' },
-  { pattern: /租赁|地产|建筑/, icon: Building2, className: 'bg-emerald-500/10 text-emerald-500' },
-  { pattern: /电|芯片|算力|AI|机器人/, icon: Factory, className: 'bg-indigo-500/10 text-indigo-500' },
-  { pattern: /保险|安全/, icon: Shield, className: 'bg-blue-500/10 text-blue-500' },
+  { pattern: /金|银|铜|铝|铅|锌|钼|钴|镍|贵金属|矿|有色/, icon: Pickaxe },
+  { pattern: /黄金|珠宝/, icon: Gem },
+  { pattern: /油|气|能源|煤/, icon: Droplet },
+  { pattern: /金融|券商|银行|保险|资本/, icon: Landmark },
+  { pattern: /航空|机场|航天|运输/, icon: Plane },
+  { pattern: /林业|农业|种植/, icon: Trees },
+  { pattern: /医疗|诊断|卫生|医药/, icon: Stethoscope },
+  { pattern: /食品|餐饮|酒/, icon: Utensils },
+  { pattern: /工业|制造|修理|机械|设备/, icon: Wrench },
+  { pattern: /租赁|地产|建筑/, icon: Building2 },
+  { pattern: /电|芯片|算力|AI|机器人/, icon: Factory },
+  { pattern: /保险|安全/, icon: Shield },
 ];
 
 const getHotspotIcon = (topic: string) => {
   const match = HOTSPOT_ICON_RULES.find((rule) => rule.pattern.test(topic));
-  return match || { icon: Activity, className: 'bg-cyan/10 text-cyan' };
+  return match?.icon ?? Activity;
 };
-
-const MiniSparkline: React.FC<{ score?: number | null; selected?: boolean }> = ({ score, selected }) => {
-  const normalizedScore = Number.isFinite(Number(score)) ? Math.max(0, Math.min(100, Number(score))) : 65;
-  const lift = Math.max(0, Math.min(16, normalizedScore / 7));
-  const path = `M2 35 C12 ${32 - lift / 4}, 16 ${34 - lift / 2}, 24 ${28 - lift / 3} S38 ${29 - lift}, 46 ${23 - lift / 2} S62 ${24 - lift}, 72 ${16 - lift / 3} S86 ${15 - lift}, 94 ${7}`;
-  return (
-    <svg className="h-8 w-20" viewBox="0 0 96 40" aria-hidden="true">
-      <path d={`${path} L94 40 L2 40 Z`} fill={selected ? 'rgba(249,115,22,0.14)' : 'rgba(59,130,246,0.12)'} />
-      <path d={path} fill="none" stroke={selected ? '#f97316' : '#3b82f6'} strokeLinecap="round" strokeWidth="2" />
-    </svg>
-  );
-};
-
 
 // Store message renderers rather than translated strings. Async callbacks remain
 // independent of UI language, so toggling it never restarts requests or polling.
@@ -915,14 +891,18 @@ const StockScreeningPage: React.FC = () => {
   const [enabled, setEnabled] = useState(false);
   const [available, setAvailable] = useState(false);
   const [market, setMarket] = useState(restoredTask?.market || 'cn');
+  const marketRef = useRef(market);
+  const [customStrategy, setCustomStrategy] = useState(false);
   const [strategy, setStrategy] = useState(restoredTask?.strategy || 'dual_low');
   const [strategies, setStrategies] = useState<ScreeningStrategy[]>([]);
   const [maxResults, setMaxResults] = useState(restoredTask?.maxResults || 3);
   const [candidates, setCandidates] = useState<ScreeningCandidate[]>([]);
   const [hotspots, setHotspots] = useState<ScreeningHotspot[]>([]);
   const [hotspotsUpdatedAt, setHotspotsUpdatedAt] = useState<string | null>(null);
+  const [hotspotsCached, setHotspotsCached] = useState(false);
   const [hotspotsExpanded, setHotspotsExpanded] = useState(false);
   const [selectedHotspotTopic, setSelectedHotspotTopic] = useState<string | null>(null);
+  const [selectedMarketThemes, setSelectedMarketThemes] = useState<Partial<Record<'hk' | 'us', string>>>({});
   const selectedHotspotTopicRef = useRef<string | null>(null);
   const hotspotDetailRequestIdRef = useRef(0);
   const hotspotDetailsByTopicRef = useRef<Record<string, ScreeningHotspotDetail>>({});
@@ -953,12 +933,17 @@ const StockScreeningPage: React.FC = () => {
   const [taskMessage, setTaskMessage] = useScreeningMessage(language, (language) => restoredTask?.taskId ? SCREENING_TEXT[language].restoringTask : '');
 
   const copy = SCREENING_TEXT[language];
-  const selectedStrategy = useMemo(() => strategies.find((item) => item.id === strategy), [strategies, strategy]);
+  const marketStrategies = useMemo(() => strategies.filter((item) => supportsMarket(item, market)), [strategies, market]);
+  const selectedStrategy = marketStrategies.find((item) => item.id === strategy);
+  const hasMarketConflict = strategies.some(item => item.id === strategy && !supportsMarket(item, market));
   const selectedStrategyTitle = selectedStrategy?.name || selectedStrategy?.title || copy.customStrategy;
-  const selectedStrategyTag = formatStrategyCategory(language,
-    selectedStrategy?.category || selectedStrategy?.tag || selectedStrategy?.tags?.[0],
-  );
   const displayedStrategy = selectedStrategy ? selectedStrategyTitle : screeningText(language, 'customStrategyValue', { strategy });
+  const snapshotSource = screenMeta?.snapshotSource;
+  const snapshotSourceLabel = snapshotSource ? ({
+    stock_hk_spot_em: language === 'zh' ? '东方财富港股快照' : 'Eastmoney Hong Kong snapshot',
+    stock_hk_spot: language === 'zh' ? '新浪港股快照' : 'Sina Hong Kong snapshot',
+    yahoo_daily_pool: language === 'zh' ? 'Yahoo Finance · 日线' : 'Yahoo Finance · Daily bars',
+  }[snapshotSource] || snapshotSource) : '';
   const screenMessages = useMemo(() => getScreenMessages(language, screenMeta), [language, screenMeta]);
   const selectedHotspot = useMemo(
     () => hotspots.find((item) => item.topic === selectedHotspotTopic),
@@ -972,14 +957,6 @@ const StockScreeningPage: React.FC = () => {
       : [copy.factorFallback]
     : screenMessages;
   const isScreeningEnabled = statusState === 'ready' && enabled && available;
-  const statusText = statusState === 'loading'
-    ? copy.checkingStatus
-    : statusState === 'error'
-      ? copy.unknownStatus
-      : !enabled
-        ? copy.disabled
-        : available ? copy.enabled : copy.screeningUnavailable;
-
   const applyScreenResult = useCallback((result: ScreeningScreenResponse) => {
     const nextCandidates = result.candidates || [];
     setScreenMeta(result);
@@ -1035,6 +1012,7 @@ const StockScreeningPage: React.FC = () => {
           setStrategy(detail.strategy);
         }
         if (detail.market) {
+          marketRef.current = detail.market;
           setMarket(detail.market);
         }
         setError(null);
@@ -1136,10 +1114,9 @@ const StockScreeningPage: React.FC = () => {
       setStrategies(loadedStrategies);
       // 历史 run 的自定义/下线策略不在当前列表属预期行为，不做“回退第一项”的归一化，
       // 否则迟到的策略列表会把刚恢复好的上下文改写回默认策略。
-      if (loadedStrategies.length > 0 && !historyContextStrategyRef.current) {
-        setStrategy((currentStrategy) =>
-          loadedStrategies.some((item) => item.id === currentStrategy) ? currentStrategy : loadedStrategies[0].id,
-        );
+      if (loadedStrategies.length > 0 && !historyContextStrategyRef.current && !restoredTask?.taskId) {
+        const compatible = loadedStrategies.filter(item => supportsMarket(item, marketRef.current));
+        setStrategy(current => compatible.some(item => item.id === current) ? current : pickDefaultStrategy(compatible, marketRef.current));
       }
     } catch (err) {
       setStrategies([]);
@@ -1147,7 +1124,7 @@ const StockScreeningPage: React.FC = () => {
     } finally {
       setLoadingStrategies(false);
     }
-  }, [setStrategyLoadError]);
+  }, [restoredTask?.taskId, setStrategyLoadError]);
 
   const loadHotspots = useCallback(async (refresh = false) => {
     setLoadingHotspots(true);
@@ -1164,6 +1141,7 @@ const StockScreeningPage: React.FC = () => {
       const retainedTopic = Boolean(currentTopic && nextHotspots.some((item) => item.topic === currentTopic));
       const nextTopic = retainedTopic ? currentTopic : null;
       setHotspots(nextHotspots);
+      setHotspotsCached(Boolean(result.cacheUsed));
       setHotspotsUpdatedAt(result.cachedAt || (nextHotspots.length > 0 ? new Date().toISOString() : null));
       setSelectedHotspotTopic(nextTopic);
       selectedHotspotTopicRef.current = nextTopic;
@@ -1181,6 +1159,8 @@ const StockScreeningPage: React.FC = () => {
       }
       if (nextHotspots.length === 0) {
         setHotspotError((language) => formatHotspotEmptyMessage(language, result));
+      } else if (refresh && result.cacheUsed && result.fallbackUsed) {
+        setHotspotError(language => language === 'zh' ? '刷新失败，仍显示上次成功的数据。' : 'Refresh failed. Showing the last successful data.');
       }
     } catch (err) {
       setHotspotError((language) => formatScreeningApiError(language, err, SCREENING_TEXT[language].hotspotsFailed));
@@ -1190,8 +1170,17 @@ const StockScreeningPage: React.FC = () => {
   }, [setHotspotDetailError, setHotspotError, loadHotspotDetail]);
 
   const handleHotspotSelect = useCallback((topic: string) => {
+    if (selectedHotspotTopicRef.current === topic) {
+      selectedHotspotTopicRef.current = null;
+      setSelectedHotspotTopic(null);
+      setHotspotDetail(null);
+      setHotspotDetailError(null);
+      return;
+    }
     selectedHotspotTopicRef.current = topic;
     setSelectedHotspotTopic(topic);
+    setHotspotDetailError(null);
+    setSearchingHotspotNews(false);
     const cachedDetail = hotspotDetailsByTopicRef.current[topic];
     if (cachedDetail) {
       setHotspotDetail(cachedDetail);
@@ -1218,19 +1207,26 @@ const StockScreeningPage: React.FC = () => {
     });
   }, [setHotspotDetailError]);
 
-  const handleAnalyzeHotspotStock = useCallback((stock: ScreeningHotspotDetail['stocks'][number]) => {
-    const stockCode = String(stock.code || '').trim();
+  const toggleMarketHotspotsExpanded = () => {
+    if (market === 'hk' || market === 'us') {
+      if (hotspotsExpanded) setSelectedMarketThemes(current => ({ ...current, [market]: undefined }));
+      setHotspotsExpanded(!hotspotsExpanded);
+    }
+  };
+
+  const handleAnalyzeHotspotStock = useCallback((code: string | undefined, name?: string, useHotTheme = true) => {
+    const stockCode = String(code || '').trim();
     if (!stockCode) {
       return;
     }
-    const stockName = String(stock.name || stockCode).trim();
+    const stockName = String(name || stockCode).trim();
     navigate('/', {
       state: {
         stockCode,
         stockName,
         autoAnalyze: true,
         selectionSource: 'screening_hotspot',
-        skills: ['hot_theme'],
+        skills: useHotTheme ? ['hot_theme'] : [],
       },
     });
   }, [navigate]);
@@ -1320,6 +1316,7 @@ const StockScreeningPage: React.FC = () => {
             setStrategy(detail.strategy);
           }
           if (detail.market) {
+            marketRef.current = detail.market;
             setMarket(detail.market);
           }
           setError(null);
@@ -1483,10 +1480,13 @@ const StockScreeningPage: React.FC = () => {
   };
 
   const handleMarketChange = (nextMarket: string) => {
-    if (nextMarket !== market) {
-      clearScreeningResults();
-    }
+    if (nextMarket === market) return;
+    clearScreeningResults();
     setMarket(nextMarket);
+    marketRef.current = nextMarket;
+    setCustomStrategy(false);
+    const compatible = strategies.filter(item => supportsMarket(item, nextMarket));
+    setStrategy(compatible.some(item => item.id === strategy) ? strategy : pickDefaultStrategy(compatible, nextMarket));
   };
 
   const handleMaxResultsChange = (nextMaxResults: number) => {
@@ -1526,27 +1526,19 @@ const StockScreeningPage: React.FC = () => {
   };
 
   return (
-    <AppPage className="min-w-0 max-w-6xl space-y-6 pb-12 pt-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <AppPage className="max-w-[96rem] space-y-3 px-1 pb-8 pt-1 sm:space-y-4 sm:px-3 lg:px-4">
+      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b border-border px-1 pb-3 sm:pb-4">
         <div className="flex items-center gap-3">
-          <span className="grid h-7 w-7 place-items-center rounded-full border-2 border-cyan text-cyan shadow-[0_0_24px_hsl(var(--primary)/0.18)]">
-            <PlusCircle className="h-4 w-4" />
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-card text-primary sm:size-11">
+            <ScanSearch className="size-5" aria-hidden="true" />
           </span>
-          <h1 className="text-2xl font-bold tracking-normal text-foreground">{copy.title}</h1>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex w-fit items-center gap-2 rounded-xl border border-border/70 bg-card/80 px-3 py-2 text-xs shadow-soft-card">
-            <span className={`h-2.5 w-2.5 rounded-full ${isScreeningEnabled ? 'bg-success' : 'bg-warning'}`} />
-            <span className="font-medium text-secondary-text">{statusText}</span>
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{copy.title}</h1>
+            <p className="mt-0.5 text-xs text-secondary-text">{language === 'zh' ? '按市场和策略筛出研究候选' : 'Find candidates by market and strategy'}</p>
           </div>
-          <a href="#screening-run" className="inline-flex min-h-9 items-center rounded-xl border border-[hsl(var(--primary)/0.3)] bg-[hsl(var(--primary)/0.08)] px-3 text-xs font-semibold text-[hsl(var(--primary))] hover:bg-[hsl(var(--primary)/0.14)]">{language === 'zh' ? '直接运行选股' : 'Run a screen'}</a>
         </div>
-      </div>
-
-      {statusState === 'loading' ? (
-        <InlineAlert variant="info" message={copy.loadingConfig} />
-      ) : null}
+        {isScreeningEnabled && <span className="sr-only">{copy.enabled}</span>}
+      </header>
 
       {statusState === 'error' ? (
         <InlineAlert
@@ -1588,308 +1580,51 @@ const StockScreeningPage: React.FC = () => {
 
       {error ? <InlineAlert variant="danger" title={copy.requestFailed} message={error} /> : null}
 
-      <section className="rounded-2xl border border-border/80 bg-card/95 p-4 shadow-soft-card">
-        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-          <div className="flex items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-orange-500/10 text-orange-500 shadow-[0_10px_30px_rgba(249,115,22,0.16)]">
-              <Flame className="h-5 w-5" />
-            </span>
-            <h2 className="text-lg font-bold tracking-normal text-foreground">{copy.hotspots}</h2>
-          </div>
-          <div className="flex flex-col items-start gap-2 lg:items-end">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={!isScreeningEnabled}
-                onClick={toggleHotspotsExpanded}
-              >
-                <Bookmark className="h-4 w-4" />
-                {hotspotsExpanded ? copy.collapseHotspots : screeningText(language, 'expandHotspots', { count: hotspots.length ? (language === 'en' ? ` (${hotspots.length})` : `（${hotspots.length}）`) : '' })}
-                <ChevronDown className={`h-4 w-4 transition-transform ${hotspotsExpanded ? 'rotate-180' : ''}`} />
-              </Button>
-              {hotspotsExpanded ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                isLoading={loadingHotspots}
-                loadingText={copy.refreshing}
-                disabled={!isScreeningEnabled || loadingHotspots}
-                onClick={() => void loadHotspots(true)}
-              >
-                <RefreshCw className="h-4 w-4" />
-                {copy.refreshHotspots}
-              </Button>
-              ) : null}
+      <section id="screening-run" aria-labelledby="screening-filters" aria-busy={statusState === 'loading' || loadingStrategies}
+        className="scroll-mt-4 overflow-hidden rounded-xl border border-border bg-card">
+        <h2 id="screening-filters" className="sr-only">{language === 'zh' ? '筛选条件' : 'Screening criteria'}</h2>
+        <fieldset disabled={loading || loadingStrategies || statusState === 'loading'} className="min-w-0 border-b border-border px-3 sm:px-4">
+          <legend className="sr-only">{copy.market}</legend>
+          <div className="flex items-center gap-2 sm:gap-4">
+            <Globe2 className="ml-1 size-4 shrink-0 text-secondary-text" aria-hidden="true" />
+            <div className="grid min-w-0 flex-1 grid-cols-3 sm:flex">
+              {MARKET_IDS.map(id => <button key={id} type="button" aria-pressed={market === id}
+              onClick={() => handleMarketChange(id)}
+              className={`min-h-12 whitespace-nowrap border-b-2 px-2 focus-visible:outline-2 focus-visible:outline-primary sm:px-5 ${market === id ? 'border-primary font-semibold text-primary' : 'border-transparent text-secondary-text hover:bg-hover'}`}>
+              {formatHistoryMarketLabel(language, id)}
+              </button>)}
             </div>
-            {hotspotsUpdatedAt ? (
-              <p className="text-xs text-secondary-text">{copy.updatedAt} {formatHotspotUpdatedAt(language, hotspotsUpdatedAt)}</p>
-            ) : null}
           </div>
-        </div>
+        </fieldset>
 
-        {hotspotsExpanded && hotspotError ? (
-          <p className="mb-3 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
-            {hotspotError}
-          </p>
-        ) : null}
-
-        {!hotspotsExpanded ? null : hotspots.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border bg-surface/70 px-4 py-6 text-sm text-secondary-text">
-            {copy.emptyHotspots}
-          </div>
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            {hotspots.map((item, index) => {
-              const selected = selectedHotspotTopic === item.topic;
-              const strength = getHotspotStrength(language, item, index);
-              const iconMeta = getHotspotIcon(item.name || item.topic);
-              const Icon = iconMeta.icon;
-              return (
-              <button
-                key={`${item.topic}-${item.rank ?? ''}`}
-                className={`group relative min-h-[116px] overflow-hidden rounded-xl border px-3 py-3 text-left transition-all ${
-                  selected
-                    ? 'border-orange-400 bg-gradient-to-br from-orange-500/10 via-card to-card shadow-[0_0_0_1px_rgba(249,115,22,0.16),0_18px_44px_rgba(249,115,22,0.14)]'
-                    : 'border-border/80 bg-card hover:-translate-y-0.5 hover:border-orange-300/70 hover:shadow-soft-card'
-                }`}
-                type="button"
-                onClick={() => handleHotspotSelect(item.topic)}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span
-                      className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-bold ${
-                        index < 3 ? 'bg-orange-500 text-white shadow-[0_8px_24px_rgba(249,115,22,0.24)]' : 'bg-surface text-secondary-text'
-                      }`}
-                    >
-                      {index + 1}
-                    </span>
-                    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${iconMeta.className}`}>
-                      <Icon className="h-5 w-5" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-foreground">{item.name || item.topic}</p>
-                      <span className={`mt-1 inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${strength.className}`}>
-                        {strength.label}
-                      </span>
-                    </div>
-                  </div>
-                  <span className="shrink-0 text-2xl font-black leading-none text-orange-500">
-                    {formatNumber(item.heatScore, 0)}
-                  </span>
-                </div>
-                <div className="mt-4 grid max-w-[72%] gap-1 text-[11px] text-secondary-text">
-                  <span>{copy.change} <strong className="font-semibold text-foreground">{formatHotspotMetric(language, item.changePct)}%</strong></span>
-                  <span>{copy.trend} <strong className="font-semibold text-foreground">{formatHotspotMetric(language, item.trendScore)}</strong> {copy.persistenceLabel} <strong className="font-semibold text-foreground">{formatHotspotMetric(language, item.persistenceScore)}</strong></span>
-                  <span>{getHotspotSampleText(language, item)} {copy.leaderLabel} {getHotspotLeadersText(language, item)}</span>
-                </div>
-                <div className="absolute bottom-3 right-3 opacity-95 transition-transform group-hover:scale-105">
-                  <MiniSparkline score={item.heatScore} selected={selected} />
-                </div>
-              </button>
-              );
-            })}
-          </div>
-        )}
-
-        {hotspotsExpanded && selectedHotspotTopic ? (
-          <div className="mt-4 rounded-xl border border-border/80 bg-surface/80 p-4">
-            <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h3 className="text-sm font-semibold text-foreground">
-                  {hotspotDetail?.name || selectedHotspotTopic}
-                </h3>
-                <p className="mt-1 text-xs leading-5 text-secondary-text">
-                  {hotspotDetail
-                    ? getHotspotSummaryText(language, hotspotDetail, selectedHotspot)
-                    : loadingHotspotDetail
-                      ? copy.loadingRoute
-                      : copy.selectTopicHint}
-                </p>
-                {hotspotDetail?.canonicalTopic && hotspotDetail.canonicalTopic !== selectedHotspotTopic ? (
-                  <p className="mt-1 text-[11px] text-secondary-text">{copy.canonicalTopicLabel}{hotspotDetail.canonicalTopic}</p>
-                ) : null}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  isLoading={searchingHotspotNews}
-                  loadingText={copy.searching}
-                  disabled={loadingHotspotDetail || searchingHotspotNews}
-                  onClick={() => void loadHotspotDetail(selectedHotspotTopic, { includeSearch: true })}
-                >
-                  <Search className="h-3.5 w-3.5" />
-                  {copy.searchNews}
-                </Button>
-                {loadingHotspotDetail ? (
-                  <span className="w-fit rounded-full bg-cyan/10 px-3 py-1 text-xs font-semibold text-cyan">
-                    {copy.loadingDetails}
-                  </span>
-                ) : null}
-                {hotspotDetail?.qualityStatus ? (
-                  <span className="w-fit rounded-full bg-warning/10 px-3 py-1 text-xs font-semibold text-warning">
-                    {copy.quality} {getHotspotQualityLabel(language, hotspotDetail.qualityStatus)}
-                  </span>
-                ) : null}
-                {hotspotDetail?.fallbackUsed || hotspotDetail?.stale ? (
-                  <span className="w-fit rounded-full bg-warning/10 px-3 py-1 text-xs font-semibold text-warning">
-                    {getHotspotFallbackLabel(language, hotspotDetail)}
-                  </span>
-                ) : null}
-                {hotspotDetail?.stockCount != null ? (
-                  <span className="w-fit rounded-full bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-500">
-                    {copy.themeStocks} {hotspotDetail.stockCount}
-                  </span>
-                ) : null}
-              </div>
-            </div>
-
-            {hotspotDetailError ? (
-              <p className="mb-3 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
-                {hotspotDetailError}
-              </p>
-            ) : null}
-
-            {hotspotDetail && hasHotspotDetailDegradation(hotspotDetail) ? (
-              <details className="mb-3 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
-                <summary className="cursor-pointer font-semibold">{copy.degradedDetails}</summary>
-                <div className="mt-2 space-y-1 leading-5">
-                  {(hotspotDetail.missingFields || []).length > 0 ? (
-                    <p>{copy.missingLabel}{getHotspotMissingFieldLabels(language, hotspotDetail.missingFields).join(language === 'en' ? ', ' : '、')}</p>
-                  ) : null}
-                  {getHotspotDiagnosticMessages(language, hotspotDetail.sourceErrors).map((message, index) => (
-                    <p key={`${message}-${index}`}>{message}</p>
-                  ))}
-                </div>
-              </details>
-            ) : null}
-
-            {hotspotDetail ? (
-              <div className="grid gap-4 lg:grid-cols-[1fr_1.3fr]">
-                <div>
-                  <p className="mb-3 flex items-center gap-1.5 text-xs font-semibold text-secondary-text">
-                    <Clock3 className="h-3.5 w-3.5 text-orange-500" />
-                    {copy.timeline}
-                  </p>
-                  <div className="relative space-y-0 pl-4 before:absolute before:bottom-3 before:left-[5px] before:top-2 before:w-px before:bg-border">
-                    {getHotspotRouteItems(hotspotDetail).map((item, index) => (
-                      <div key={`${item.title}-${index}`} className="relative pb-4 last:pb-0">
-                        <span className="absolute -left-4 top-1 h-2.5 w-2.5 rounded-full border border-orange-400 bg-card" />
-                        <div className="rounded-lg border border-border/70 bg-card/80 p-3">
-                          <p className="text-[11px] font-semibold text-orange-500">{getRouteTimeLabel(language, item)}</p>
-                          <p className="mt-1 text-xs font-semibold text-foreground">{formatHotspotRouteTitle(language, item.title)}</p>
-                          <p className="mt-1 text-xs leading-5 text-secondary-text">{formatHotspotRouteDescription(language, item.description)}</p>
-                          {item.url ? (
-                            <a
-                              className="mt-2 inline-flex text-[11px] font-semibold text-cyan hover:text-foreground"
-                              href={item.url}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              {copy.viewNews}
-                            </a>
-                          ) : null}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <p className="mb-2 text-xs font-semibold text-secondary-text">{copy.themeStocks}</p>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {(hotspotDetail.stocks || []).slice(0, 10).map((stock) => (
-                      <div key={`${stock.code || stock.name}`} className="rounded-lg border border-border/70 bg-card/80 p-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-semibold text-foreground">{stock.name || stock.code || '-'}</p>
-                            <p className="mt-1 text-[11px] text-secondary-text">{stock.code || '-'}</p>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1">
-                            <span className="rounded-full bg-cyan/10 px-2 py-1 text-[11px] font-semibold text-cyan">
-                              {getHotspotRoleLabel(language, stock.role)}
-                            </span>
-                            {stock.code ? (
-                              <button
-                                type="button"
-                                aria-label={screeningText(language, 'analyzeStock', { name: stock.name || stock.code || '' })}
-                                className="inline-flex h-7 items-center gap-1 rounded-full border border-cyan/30 bg-cyan/10 px-2 text-[11px] font-semibold text-cyan transition-colors hover:border-cyan hover:bg-cyan/15 hover:text-foreground"
-                                onClick={() => handleAnalyzeHotspotStock(stock)}
-                              >
-                                <Play className="h-3 w-3" />
-                                {copy.analyze}
-                              </button>
-                            ) : null}
-                          </div>
-                        </div>
-                        <p className="mt-2 text-[11px] text-secondary-text">
-                          {copy.change} {formatStockChangeText(language, stock.changePct)} {copy.heatLabel} {formatNumber(stock.hotStockScore, 0)}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </section>
-
-      <section id="screening-run" className="scroll-mt-4 rounded-2xl border border-cyan/35 bg-card/95 p-4 shadow-soft-card">
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <SlidersHorizontal className="h-4 w-4 text-cyan" />
-            {copy.run}
-          </div>
-          <span className="rounded-full border border-cyan/30 bg-cyan/10 px-3 py-1 text-xs font-semibold text-cyan">
-            {selectedStrategyTag}
-          </span>
-        </div>
-
-        <div className="grid gap-4 lg:grid-cols-[1fr_1.2fr_180px_auto] lg:items-end">
-          <label className="space-y-2 text-xs font-medium text-secondary-text">
-            {copy.market}<select
-              className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors focus:border-cyan"
-              value={market}
-              disabled={loading}
-              onChange={(event) => handleMarketChange(event.target.value)}
-            >
-              {MARKET_IDS.map((id) => (
-                <option key={id} value={id}>
-                  {formatHistoryMarketLabel(language, id)}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="space-y-2 text-xs font-medium text-secondary-text">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_5.25rem] items-end gap-2.5 p-3 sm:grid-cols-[minmax(0,1fr)_7rem_auto] sm:p-4">
+          <div className="min-w-0 space-y-2 text-xs font-medium text-secondary-text">
             <label htmlFor="screening-strategy">{copy.strategy}</label>
             <Select
               id="screening-strategy"
-              value={selectedStrategy ? strategy : CUSTOM_STRATEGY_OPTION_VALUE}
+              value={selectedStrategy ? strategy : customStrategy || (historyContextStrategyRef.current && strategy) ? CUSTOM_STRATEGY_OPTION_VALUE : ''}
               disabled={loading || loadingStrategies}
-              placeholder=""
+              placeholder={language === 'zh' ? '选择策略' : 'Choose a strategy'}
               options={[
-                ...strategies.map((item) => ({
+                ...marketStrategies.map((item) => ({
                   value: item.id,
-                  label: item.name || item.title || item.id,
+                  label: language === 'en' && item.id === 'market_momentum' ? 'Price and volume momentum'
+                    : language === 'en' && item.id === 'market_liquidity' ? 'Active turnover' : item.name || item.title || item.id,
                 })),
                 { value: CUSTOM_STRATEGY_OPTION_VALUE, label: copy.customStrategyOption },
               ]}
-              onChange={(value) =>
-                handleStrategyChange(
-                  value === CUSTOM_STRATEGY_OPTION_VALUE ? '' : value,
-                )
-              }
+              onChange={value => {
+                setCustomStrategy(value === CUSTOM_STRATEGY_OPTION_VALUE);
+                handleStrategyChange(value === CUSTOM_STRATEGY_OPTION_VALUE ? '' : value);
+              }}
             />
           </div>
 
-          {!selectedStrategy && !loadingStrategies ? (
-            <label className="space-y-2 text-xs font-medium text-secondary-text lg:col-start-2">
+          {!selectedStrategy && !loadingStrategies && (customStrategy || (historyContextStrategyRef.current && strategy)) ? (
+            <label className="col-span-full row-start-2 space-y-2 text-xs font-medium text-secondary-text">
               {copy.customStrategyId}<input
                 aria-label={copy.customStrategyId}
-                className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors focus:border-cyan"
+                className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none transition-colors focus:border-primary"
                 value={strategy}
                 disabled={loading}
                 placeholder={copy.strategyPlaceholder}
@@ -1900,7 +1635,7 @@ const StockScreeningPage: React.FC = () => {
 
           <label className="space-y-2 text-xs font-medium text-secondary-text">
             {copy.resultLimit}<input
-              className="h-11 w-full rounded-xl border border-border bg-surface px-3 text-sm text-foreground outline-none transition-colors focus:border-cyan"
+              className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none transition-colors focus:border-primary"
               type="number"
               min={1}
               max={100}
@@ -1911,45 +1646,68 @@ const StockScreeningPage: React.FC = () => {
           </label>
 
           <Button
-            className="h-11 min-w-40"
+            className="col-span-2 h-12 sm:col-span-1 sm:min-w-40"
             isLoading={loading}
             loadingText={copy.screening}
-            disabled={!isScreeningEnabled || loading || !strategy.trim()}
+            disabled={!isScreeningEnabled || loading || loadingStrategies || hasMarketConflict || !strategy.trim() || !Number.isInteger(maxResults) || maxResults < 1 || maxResults > 100}
             onClick={() => void handleSubmit()}
           >
-            <Play className="h-4 w-4" />
+            <span className="action-icon"><Play className="size-4" aria-hidden="true" /></span>
             {copy.run}
           </Button>
         </div>
 
-        <div className="mt-3 rounded-xl border border-border/75 bg-surface/55 px-3 py-2 text-xs leading-5 text-secondary-text">
-          {strategyLoadError
+        <div className="flex gap-2 border-t border-border bg-background/40 px-3 py-2 text-xs leading-5 text-secondary-text sm:px-4">
+          <SlidersHorizontal className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+          <div>{strategyLoadError
             ? strategyLoadError
-            : selectedStrategy?.description || copy.strategyHint}
+            : selectedStrategy?.id === 'market_momentum' && language === 'en'
+              ? 'Screens by session change and traded value.'
+              : selectedStrategy?.id === 'market_liquidity' && language === 'en'
+                ? 'Ranks traded value among symbols moving between −3% and +3%.' : selectedStrategy?.description || copy.strategyHint}
+            {market !== 'cn' && <p className="mt-0.5">{market === 'us'
+              ? (language === 'zh' ? '数据范围 · 常见美股与 ETF，Yahoo Finance 日线。' : 'Coverage · Common US stocks and ETFs, Yahoo Finance daily bars.')
+              : (language === 'zh' ? '数据范围 · 港股快照，失败时改用主要股票和 ETF 日线。' : 'Coverage · Hong Kong snapshot with a major stocks and ETFs daily fallback.')}</p>}
+          </div>
         </div>
       </section>
 
-      {loading || screenMeta ? (
-        <section className="rounded-2xl border border-border bg-card/95 p-4 shadow-soft-card">
+      <div className="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(16.5rem,22rem)] xl:gap-4">
+        <div className="min-w-0">
+      {loading && !screenMeta ? (
+        <section role="status" className="rounded-xl border border-border bg-card p-3 sm:p-4">
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-3">
-              <span className={`grid h-7 w-7 place-items-center rounded-full ${loading ? 'text-cyan' : 'text-success'}`}>
-                {loading ? <CircleAlert className="h-5 w-5" /> : <CheckCircle2 className="h-5 w-5" />}
-              </span>
-              <div>
-                <h2 className="text-sm font-semibold text-foreground">{loading ? copy.running : copy.completed}</h2>
-                <p className="mt-1 text-xs text-secondary-text">
-                  {loading
-                    ? `${taskMessage || copy.executing} · ${taskProgress}%`
-                    : `${displayedStrategy} · ${formatHistoryMarketLabel(language, market)}`}
-                </p>
-              </div>
+            <CircleAlert className="size-5 shrink-0 text-primary" aria-hidden="true" />
+            <div>
+              <h2 className="text-sm font-semibold">{copy.running}</h2>
+              <p className="mt-1 text-xs text-secondary-text">{taskMessage || copy.executing} · {taskProgress}%</p>
             </div>
           </div>
+        </section>
+      ) : null}
 
-          <details className="mt-3 border-t border-border/70 pt-3 text-xs text-secondary-text">
-            <summary className="w-fit cursor-pointer font-medium text-secondary-text">{copy.runDetails}</summary>
-            <div className="mt-2 grid gap-1">
+      {screenMeta ? (
+        <section className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
+          <header className="flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold">{copy.results}</h2>
+              <p className="mt-1 text-xs leading-5 text-secondary-text">
+                {displayedStrategy} · {formatHistoryMarketLabel(language, market)}
+                {snapshotSourceLabel && ` · ${snapshotSourceLabel}`}
+                {screenMeta.snapshotCount != null && (language === 'zh'
+                  ? ` · 扫描 ${screenMeta.snapshotCount} 个代码` : ` · Scanned ${screenMeta.snapshotCount} symbols`)}
+              </p>
+            </div>
+            <span className="flex items-center gap-1.5 rounded-lg bg-hover px-2.5 py-1.5 text-xs font-medium text-secondary-text">
+              <Search className="size-4 text-primary" aria-hidden="true" />
+              {screeningText(language, 'candidateCount', { count: candidates.length })}
+            </span>
+          </header>
+          <details className="group border-t border-border px-3 text-xs text-secondary-text sm:px-4">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 font-medium">{copy.runDetails}
+              <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="grid gap-1 pb-3">
               <span>{copy.taskLabel}{activeTaskId ? activeTaskId.slice(0, 12) : '-'}</span>
               <span>{language === 'en' ? 'Run ID: ' : 'Run ID：'}{screenMeta?.runId || '-'}</span>
               <span>
@@ -1973,48 +1731,32 @@ const StockScreeningPage: React.FC = () => {
               </span>
             </div>
           </details>
-        </section>
-      ) : null}
+          {alertMessages.length > 0 && <InlineAlert
+            className="mx-3 mb-2 shadow-none sm:mx-4"
+            variant={llmFailed ? 'warning' : 'info'}
+            title={llmFailed ? copy.usingFactors : copy.screeningNotice}
+            message={<ScreenAlertMessage messages={alertMessages} />}
+          />}
 
-      {screenMeta && alertMessages.length > 0 ? (
-        <InlineAlert
-          variant={llmFailed ? 'warning' : 'info'}
-          title={llmFailed ? copy.usingFactors : copy.screeningNotice}
-          message={<ScreenAlertMessage messages={alertMessages} />}
-        />
-      ) : null}
-
-      {screenMeta ? (
-        <section className="rounded-2xl border border-border bg-card/95 p-4 shadow-soft-card">
-          <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            <h2 className="text-base font-semibold text-foreground">{copy.results}</h2>
-          <div className="flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-2 text-xs text-secondary-text">
-            <Search className="h-4 w-4 text-cyan" />
-            {screeningText(language, 'candidateCount', { count: candidates.length })}</div>
-          </div>
-
-        <AnalyticFigure title={language === 'zh' ? '前十候选的当日涨跌幅' : 'Session returns of the first ten candidates'} unit="%"
-          scope={language === 'zh' ? '沿用本次选股排名；向左为跌、向右为涨。结合下表因子得分和行业，检查高分候选是否集中在同一行情。' : 'Screen rank order. Compare signed returns with factor scores and industries below to identify crowding.'}
-          rows={candidates.slice(0, 10).flatMap(row => typeof row.changePct === 'number' ? [{ label: row.code, value: row.changePct }] : [])} />
         {candidates.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border bg-surface/70 px-5 py-10 text-center">
+          <div className="border-t border-border bg-background/40 px-4 py-8 text-center">
             <p className="text-sm font-medium text-foreground">{copy.emptyCandidates}</p>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-border">
-            <table className="w-full min-w-[860px] border-collapse text-sm">
-              <thead className="bg-surface text-left text-xs text-secondary-text">
+          <div className="overflow-x-auto border-y border-border">
+            <table className="screening-results-table w-full border-collapse text-sm">
+              <thead className="hidden bg-surface text-left text-xs text-secondary-text md:table-header-group">
                 <tr>
-                  <th className="w-14 px-4 py-3 font-semibold">#</th>
-                  <th className="px-4 py-3 font-semibold">{copy.code}</th>
-                  <th className="px-4 py-3 font-semibold">{copy.name}</th>
-                  <th className="px-4 py-3 font-semibold">{copy.industry}</th>
-                  <th className="px-4 py-3 font-semibold">{copy.price}</th>
-                  <th className="px-4 py-3 font-semibold">{copy.change}</th>
-                  <th className="px-4 py-3 font-semibold">{copy.score}</th>
-                  <th className="px-4 py-3 font-semibold">{copy.rankingBasis}</th>
-                  <th className="px-4 py-3 font-semibold">{copy.risk}</th>
-                  <th className="px-4 py-3 font-semibold">{copy.details}</th>
+                  <th className="w-14 px-2.5 py-2.5 font-semibold">#</th>
+                  <th className="px-2.5 py-2.5 font-semibold">{copy.code}</th>
+                  <th className="px-2.5 py-2.5 font-semibold">{copy.name}</th>
+                  <th className="px-2.5 py-2.5 font-semibold">{copy.industry}</th>
+                  <th className="px-2.5 py-2.5 font-semibold">{copy.price}</th>
+                  <th className="px-2.5 py-2.5 font-semibold">{copy.change}</th>
+                  <th className="px-2.5 py-2.5 font-semibold">{copy.score}</th>
+                  <th className="px-2.5 py-2.5 font-semibold">{copy.rankingBasis}</th>
+                  <th className="px-2.5 py-2.5 font-semibold">{copy.risk}</th>
+                  <th className="px-2.5 py-2.5 font-semibold">{copy.details}</th>
                 </tr>
               </thead>
               <tbody>
@@ -2031,45 +1773,66 @@ const StockScreeningPage: React.FC = () => {
                   const dsaEvents = item.dsaEvents || [];
                   return (
                     <Fragment key={`${item.rank}-${item.code}`}>
-                      <tr className="border-t border-border align-top transition-colors hover:bg-hover/50">
-                        <td className="px-4 py-3 text-secondary-text">{item.rank}</td>
-                        <td className="px-4 py-3 font-mono font-semibold text-foreground">{item.code}</td>
-                        <td className="px-4 py-3 font-semibold text-foreground">{item.name || '-'}</td>
-                        <td className="px-4 py-3 text-secondary-text">{item.industry || '-'}</td>
-                        <td className="px-4 py-3 text-secondary-text">{formatNumber(item.price)}</td>
-                        <td className="px-4 py-3 text-secondary-text">{formatNumber(item.changePct)}%</td>
-                        <td className="px-4 py-3 font-bold text-cyan">{formatScore(item.score)}</td>
-                        <td className="px-4 py-3 text-secondary-text">{factorRanking ? copy.factorRanking : formatScore(item.llmScore)}</td>
-                        <td className="px-4 py-3">
+                      <tr className="screening-result-row border-t border-border align-top transition-colors hover:bg-hover/50">
+                        <td className="hidden px-2.5 py-2.5 text-secondary-text md:table-cell">{item.rank}</td>
+                        <td className="hidden px-2.5 py-2.5 font-mono font-semibold text-foreground md:table-cell">{item.code}</td>
+                        <td className="row-start-1 px-2.5 py-2.5 font-semibold text-foreground [overflow-wrap:anywhere]">{item.name || item.code}
+                          <span className="mt-0.5 block text-xs font-normal text-secondary-text md:hidden">{item.code}{item.industry ? ` · ${item.industry}` : ''}</span>
+                        </td>
+                        <td className="hidden px-2.5 py-2.5 text-secondary-text md:table-cell">{item.industry || '-'}</td>
+                        <td className="hidden px-2.5 py-2.5 text-secondary-text md:table-cell">{formatNumber(item.price)}</td>
+                        <td className="col-start-2 row-start-1 px-2.5 py-2.5 text-right font-medium tabular-nums md:text-left"
+                          style={{ color: !item.changePct ? undefined : `hsl(var(--gauge-${item.changePct > 0 ? 'positive' : 'negative'}))` }}>
+                          {item.changePct != null ? `${item.changePct > 0 ? '+' : ''}${formatNumber(item.changePct)}%` : '—'}
+                          {item.price != null && <span className="mt-0.5 block text-xs text-secondary-text md:hidden">{formatNumber(item.price)} {market === 'hk' ? 'HKD' : market === 'us' ? 'USD' : 'CNY'}</span>}</td>
+                        <td className="px-2.5 py-2.5 font-bold text-primary"><span className="mr-1 text-xs font-medium text-secondary-text md:hidden">{copy.score}</span>{formatScore(item.score)}</td>
+                        <td className="hidden px-2.5 py-2.5 text-secondary-text md:table-cell">{factorRanking ? copy.factorRanking : formatScore(item.llmScore)}</td>
+                        <td className="hidden px-2.5 py-2.5 md:table-cell">
                           <span className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${getRiskClassName(item.riskLevel)}`}>
                             {getRiskLabel(language, item.riskLevel)}
                           </span>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="col-span-2 px-2.5 py-2.5 text-left">
+                          <div className="flex flex-wrap items-center gap-x-3">
+                          <button className={`${hotspotStockActionClass} font-bold`} type="button"
+                            aria-label={screeningText(language, 'analyzeStock', { name: item.name || item.code })}
+                            onClick={() => handleAnalyzeCandidate(item)}>
+                            <Play className="size-4 shrink-0 fill-current" aria-hidden="true" />{copy.analyze}
+                          </button>
+                          <Link className={`${hotspotStockActionClass} !text-secondary-text hover:!text-primary`}
+                            to={`/stocks/${encodeURIComponent(item.code)}`}>
+                            <ChartCandlestick className="size-4 shrink-0" aria-hidden="true" />{language === 'zh' ? '看走势' : 'View chart'}
+                          </Link>
+                          <Link className={`${hotspotStockActionClass} !text-secondary-text hover:!text-primary`}
+                            to={`/chat?${new URLSearchParams({ stock: item.code, name: item.name || '', draft: 'stock' })}`}>
+                            <MessageSquareText className="size-4 shrink-0" aria-hidden="true" />{language === 'zh' ? '问股' : 'Ask'}
+                          </Link>
                           <button
-                            className="text-sm font-semibold text-cyan transition-colors hover:text-foreground"
+                            className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary hover:underline"
+                            aria-expanded={expanded}
                             type="button"
                             onClick={() => setExpandedCode(expanded ? null : item.code)}
                           >
-                            {expanded ? copy.collapse : copy.expand}
+                            <ChevronDown className={`size-4 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />{expanded ? copy.collapse : copy.expand}
                           </button>
+                          </div>
                         </td>
                       </tr>
                       {expanded ? (
-                        <tr className="border-t border-border bg-surface/45">
+                        <tr className="screening-result-details border-t border-border bg-surface/45">
                           <td colSpan={10} className="px-4 py-4">
                             <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
                               <div className="space-y-3">
                                 <div className="grid gap-3 md:grid-cols-2">
-                                  <div className="rounded-xl border border-cyan/25 bg-cyan/5 px-3 py-2.5">
-                                    <p className="text-xs font-semibold text-cyan">{copy.whySelected}</p>
+                                  <div className="rounded-xl border border-primary/25 bg-primary/5 px-3 py-2.5">
+                                    <p className="text-xs font-semibold text-primary">{copy.whySelected}</p>
                                     <ExplanationItems items={selectionExplanations} emptyText={copy.noSelectionEvidence} />
                                     {selectionExplanations.length > 0 ? (
                                       <p className="mt-2 text-xs text-secondary-text">{copy.overallQuality}{selectionQuality}</p>
                                     ) : null}
                                   </div>
-                                  <div className="rounded-xl border border-orange-400/25 bg-orange-500/5 px-3 py-2.5">
-                                    <p className="text-xs font-semibold text-orange-500">{copy.whyNow}</p>
+                                  <div className="rounded-xl border border-border bg-background px-3 py-2.5">
+                                    <p className="text-xs font-semibold text-primary">{copy.whyNow}</p>
                                     <ExplanationItems items={item.whyNow} emptyText={copy.noTimingEvidence} />
                                     {item.whyNow?.length ? (
                                       <p className="mt-2 text-xs text-secondary-text">{copy.overallQuality}{item.explanationQuality?.whyNow || 'unknown'}</p>
@@ -2083,13 +1846,6 @@ const StockScreeningPage: React.FC = () => {
                                 <div>
                                   <p className="text-xs font-semibold text-secondary-text">{copy.signal}</p>
                                   <p className="mt-1 text-sm text-foreground">{getSignal(language, item)}</p>
-                                  <button
-                                    className="mt-2 rounded-lg border border-cyan/40 px-3 py-1.5 text-xs font-semibold text-cyan transition-colors hover:bg-cyan/10"
-                                    type="button"
-                                    onClick={() => handleAnalyzeCandidate(item)}
-                                  >
-                                    {copy.deepAnalysis}
-                                  </button>
                                 </div>
                                 {item.dsaAnalysisSummary ? (
                                   <div>
@@ -2141,7 +1897,7 @@ const StockScreeningPage: React.FC = () => {
                                 </div>
                                 <div>
                                   <p className="text-xs font-semibold text-secondary-text">{copy.amount}</p>
-                                  <p className="mt-1 text-sm text-foreground">{formatAmount(language, item.amount)}</p>
+                                  <p className="mt-1 text-sm text-foreground">{formatAmount(language, item.amount)} {item.amount != null ? (market === 'hk' ? 'HKD' : market === 'us' ? 'USD' : 'CNY') : ''}</p>
                                 </div>
                                 {item.llmWatchItems?.length ? (
                                   <div>
@@ -2201,24 +1957,151 @@ const StockScreeningPage: React.FC = () => {
             </table>
           </div>
         )}
+        {candidates.length > 0 && <details className="px-3 sm:px-4">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">{language === 'zh' ? '候选股涨跌图' : 'Candidate returns chart'}</summary>
+        <AnalyticFigure title={language === 'zh' ? '前十候选的当日涨跌幅' : 'Session returns of the first ten candidates'} unit="%"
+          scope={language === 'zh' ? '沿用本次选股排名；向左为跌、向右为涨。结合下表因子得分和行业，检查高分候选是否集中在同一行情。' : 'Screen rank order. Compare signed returns with factor scores and industries below to identify crowding.'}
+          rows={candidates.slice(0, 10).flatMap(row => typeof row.changePct === 'number' ? [{ label: row.code, value: row.changePct }] : [])} />
+        </details>}
         </section>
       ) : null}
 
-      <section className="rounded-2xl border border-border/80 bg-card/95 p-4 shadow-soft-card">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Clock3 className="h-4 w-4 text-cyan" />
-            {copy.history}
-          </div>
-          <button
-            type="button"
-            className="text-xs font-medium text-cyan transition-colors hover:text-foreground"
-            onClick={() => void loadHistory()}
-            disabled={historyLoading}
-          >
-            {historyLoading ? copy.loading : copy.refresh}
-          </button>
+      {!screenMeta && !loading && <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-4 sm:px-4 sm:py-6">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-hover text-primary"><ChartCandlestick className="size-5" aria-hidden="true" /></span>
+        <div>
+          <h2 className="text-sm font-semibold">{language === 'zh' ? '筛选候选' : 'Screening candidates'}</h2>
+          <p className="mt-0.5 text-xs leading-5 text-secondary-text">{language === 'zh' ? '运行后可查看排序、筛选依据和数据来源。' : 'Run a screen to see ranks, evidence, and data sources.'}</p>
         </div>
+      </div>}
+        </div>
+
+        <div className="min-w-0 space-y-3">
+      {(market === 'us' || market === 'hk') && <MarketThemePerformance key={market} market={market}
+        open={hotspotsExpanded} onToggle={toggleMarketHotspotsExpanded}
+        selected={selectedMarketThemes[market]} onSelect={symbol => setSelectedMarketThemes(current => ({ ...current, [market]: symbol }))}
+        onAnalyze={(code, name) => handleAnalyzeHotspotStock(code, name, false)} />}
+
+      {market === 'cn' && <HotspotPanel
+        title={screeningText(language, hotspotsExpanded ? 'collapseHotspots' : 'expandHotspots', {
+          count: hotspots.length ? (language === 'en' ? ` (${hotspots.length})` : `（${hotspots.length}）`) : '',
+        })}
+        open={hotspotsExpanded} onToggle={toggleHotspotsExpanded} onRefresh={() => void loadHotspots(true)}
+        refreshLabel={copy.refreshHotspots} refreshingLabel={copy.refreshing} busy={loadingHotspots} disabled={!isScreeningEnabled}>
+        {hotspotsUpdatedAt && <p className="text-xs text-secondary-text">
+          {copy.updatedAt} {formatHotspotUpdatedAt(language, hotspotsUpdatedAt)}{hotspotsCached && (language === 'zh' ? ' · 缓存' : ' · Cached')}
+        </p>}
+        {hotspotError && <p role="status" className="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">{hotspotError}</p>}
+        {hotspots.length === 0 ? <p className="rounded-xl border border-dashed border-border bg-surface/70 px-4 py-6 text-sm text-secondary-text">
+          {copy.emptyHotspots}
+        </p> : <HotspotGrid>
+          {hotspots.map((item, index) => {
+            const selected = selectedHotspotTopic === item.topic;
+            return <Fragment key={item.topic}>
+              <HotspotCard name={item.name || item.topic} index={index} icon={getHotspotIcon(item.name || item.topic)}
+                badge={getHotspotStrength(language, item, index)} value={formatNumber(item.heatScore, 0)}
+                selected={selected} onSelect={() => handleHotspotSelect(item.topic)}>
+                <span>{copy.change} <strong className="font-semibold text-foreground">{formatHotspotMetric(language, item.changePct)}%</strong></span>
+                <span>{copy.trend} <strong className="font-semibold text-foreground">{formatHotspotMetric(language, item.trendScore)}</strong> {copy.persistenceLabel} <strong className="font-semibold text-foreground">{formatHotspotMetric(language, item.persistenceScore)}</strong></span>
+                <span>{getHotspotSampleText(language, item)} {copy.leaderLabel} {getHotspotLeadersText(language, item)}</span>
+              </HotspotCard>
+              {selected && <HotspotDetailPanel title={hotspotDetail?.name || item.name || item.topic}
+                description={<>
+                  <p>{hotspotDetail ? getHotspotSummaryText(language, hotspotDetail, selectedHotspot)
+                    : loadingHotspotDetail ? copy.loadingRoute : copy.selectTopicHint}</p>
+                  {hotspotDetail?.canonicalTopic && hotspotDetail.canonicalTopic !== item.topic && (
+                    <p>{copy.canonicalTopicLabel}{hotspotDetail.canonicalTopic}</p>
+                  )}
+                </>}
+                actions={<>
+                  <Button size="sm" variant="secondary" className="h-auto min-h-11 whitespace-nowrap text-xs"
+                    isLoading={searchingHotspotNews} loadingText={copy.searching} disabled={loadingHotspotDetail}
+                    onClick={() => void loadHotspotDetail(item.topic, { includeSearch: true })}>
+                    <Search className="size-3.5 shrink-0" aria-hidden="true" />{copy.searchNews}
+                  </Button>
+                  {loadingHotspotDetail && <span role="status" className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{copy.loadingDetails}</span>}
+                  {hotspotDetail?.qualityStatus && <span className="rounded-full bg-warning/10 px-3 py-1 text-xs font-semibold text-warning">
+                    {copy.quality} {getHotspotQualityLabel(language, hotspotDetail.qualityStatus)}
+                  </span>}
+                  {(hotspotDetail?.fallbackUsed || hotspotDetail?.stale) && <span className="rounded-full bg-warning/10 px-3 py-1 text-xs font-semibold text-warning">
+                    {getHotspotFallbackLabel(language, hotspotDetail)}
+                  </span>}
+                  {hotspotDetail?.stockCount != null && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                    {copy.themeStocks} {hotspotDetail.stockCount}
+                  </span>}
+                </>}>
+                {hotspotDetailError ? (
+                  <p className="mb-3 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+                    {hotspotDetailError}
+                  </p>
+                ) : null}
+
+                {hotspotDetail && hasHotspotDetailDegradation(hotspotDetail) ? (
+                  <details className="mb-3 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+                    <summary className="cursor-pointer font-semibold">{copy.degradedDetails}</summary>
+                    <div className="mt-2 space-y-1 leading-5">
+                      {(hotspotDetail.missingFields || []).length > 0 ? (
+                        <p>{copy.missingLabel}{getHotspotMissingFieldLabels(language, hotspotDetail.missingFields).join(language === 'en' ? ', ' : '、')}</p>
+                      ) : null}
+                      {getHotspotDiagnosticMessages(language, hotspotDetail.sourceErrors).map((message, index) => (
+                        <p key={`${message}-${index}`}>{message}</p>
+                      ))}
+                    </div>
+                  </details>
+                ) : null}
+                {hotspotDetail && <>
+                  <section>
+                    <h4 className="mb-2 text-xs font-semibold text-secondary-text">{copy.themeStocks}</h4>
+                    {hotspotDetail.stocks?.length ? (
+                      <ul className="grid min-w-0 gap-2 @min-[38rem]:grid-cols-2">
+                        {(hotspotDetail.stocks || []).slice(0, 10).map((stock) => <HotspotStockRow
+                          key={stock.code || stock.name} name={stock.name || stock.code || '-'} code={stock.code || '-'}
+                          badge={getHotspotRoleLabel(language, stock.role)} metrics={<>
+                            <span>{copy.change} {formatStockChangeText(language, stock.changePct)}</span>
+                            <span>{copy.heatLabel} {formatNumber(stock.hotStockScore, 0)}</span>
+                          </>} actions={stock.code && <button type="button" className={hotspotStockActionClass}
+                            aria-label={screeningText(language, 'analyzeStock', { name: stock.name || stock.code })}
+                            onClick={() => handleAnalyzeHotspotStock(stock.code ?? undefined, stock.name ?? undefined)}>
+                            <Play className="size-4 shrink-0" aria-hidden="true" />{copy.analyze}
+                          </button>} />)}
+                      </ul>
+                    ) : !loadingHotspotDetail && <p className="text-xs leading-5 text-secondary-text">
+                      {language === 'zh' ? '暂未取得这张题材的概念股。' : 'No constituent stocks are available for this topic yet.'}
+                    </p>}
+                  </section>
+                  <HotspotTimeline title={copy.timeline}>
+                      {getHotspotRouteItems(hotspotDetail).map((item, index) => (
+                        <HotspotTimelineEntry key={`${item.title}-${index}`} date={getRouteTimeLabel(language, item)}
+                          title={formatHotspotRouteTitle(language, item.title)}>
+                            <p>{formatHotspotRouteDescription(language, item.description)}</p>
+                            {item.url ? (
+                              <a
+                                className="mt-2 inline-flex text-[11px] font-semibold text-primary hover:text-foreground"
+                                href={item.url}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                {copy.viewNews}
+                              </a>
+                            ) : null}
+                        </HotspotTimelineEntry>
+                      ))}
+                  </HotspotTimeline>
+                </>}
+              </HotspotDetailPanel>}
+            </Fragment>;
+          })}
+        </HotspotGrid>}
+      </HotspotPanel>}
+
+      <details className="group rounded-xl border border-border bg-card px-3 sm:px-4">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold">
+          <Clock3 className="size-4 text-primary" aria-hidden="true" />
+          <span className="flex-1">{copy.history}</span><ChevronDown className="size-4 text-secondary-text group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="pb-2">
+          <button type="button" className="btn-secondary mb-2 text-xs" onClick={() => void loadHistory()} disabled={historyLoading}>
+            <RefreshCw className="size-4 text-primary" aria-hidden="true" />{historyLoading ? copy.loading : copy.refresh}
+          </button>
         {historyError ? (
           <p className="mb-3 text-xs text-danger">{historyError}</p>
         ) : null}
@@ -2254,7 +2137,10 @@ const StockScreeningPage: React.FC = () => {
             ))}
           </div>
         )}
-      </section>
+        </div>
+      </details>
+        </div>
+      </div>
     </AppPage>
   );
 };

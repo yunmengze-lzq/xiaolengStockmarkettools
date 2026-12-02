@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useState, useEffect, useRef } from 'react';
+import { isDarkUiTheme } from '../theme/uiThemes';
 import { useTheme } from 'next-themes';
 import { getSentimentLabel, type ReportLanguage } from '../../types/analysis';
 import { cn } from '../../utils/cn';
@@ -35,18 +36,24 @@ export const ScoreGauge: React.FC<ScoreGaugeProps> = ({
   language = 'zh',
 }) => {
   // Animated score state.
-  const [animatedScore, setAnimatedScore] = useState(0);
-  const [displayScore, setDisplayScore] = useState(0);
+  const [animatedScore, setAnimatedScore] = useState(score);
+  const [displayScore, setDisplayScore] = useState(Math.round(score));
   const animationRef = useRef<number | null>(null);
-  const prevScoreRef = useRef(0);
+  const prevScoreRef = useRef(score);
   const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === 'dark';
+  const isDark = isDarkUiTheme(resolvedTheme);
 
   // Animate transitions between score updates.
   useEffect(() => {
     const startScore = prevScoreRef.current;
     const endScore = score;
-    const duration = 1000; // Animation duration in ms.
+    const duration = 200;
+    if (startScore === endScore || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+      setAnimatedScore(score);
+      setDisplayScore(Math.round(score));
+      prevScoreRef.current = score;
+      return;
+    }
     const startTime = performance.now();
 
     const animate = (currentTime: number) => {
@@ -95,53 +102,36 @@ export const ScoreGauge: React.FC<ScoreGaugeProps> = ({
   const arcLength = circumference * 0.75;
   const progress = (animatedScore / 100) * arcLength;
 
-  // Sentiment colors - dynamically computed based on score thresholds.
-  // Light theme uses a restrained glow; dark theme keeps the stronger terminal-style glow.
-  const sentimentConfig = {
-    greed: {
-      color: '#00d4ff',       // Cyan
-      glowFilter: 'rgba(0, 212, 255, 0.66)',
-      lightColor: '#22d3ee',  // Lighter cyan
-      lightEndColor: '#0891b2', // Darker cyan
-    },
-    neutral: {
-      color: '#a855f7',       // Purple
-      glowFilter: 'rgba(168, 85, 247, 0.66)',
-      lightColor: '#c084fc',  // Lighter purple
-      lightEndColor: '#9333ea', // Darker purple
-    },
-    fear: {
-      color: '#ff4466',       // Red
-      glowFilter: 'rgba(255, 68, 102, 0.66)',
-      lightColor: '#fb7185',  // Lighter rose
-      lightEndColor: '#e11d48', // Darker rose
-    },
+  const sentimentTones = {
+    greed: '--gauge-positive',
+    neutral: '--primary',
+    fear: '--gauge-negative',
   };
-
-  // Map score to sentiment key
   const getSentimentKey = (s: number): SentimentKey => {
     if (s >= 60) return 'greed';
     if (s >= 40) return 'neutral';
     return 'fear';
   };
 
-  const sentimentKey = getSentimentKey(animatedScore);
-  const colors = sentimentConfig[sentimentKey];
+  const sentimentKey = getSentimentKey(score);
+  const tone = sentimentTones[sentimentKey];
+  const color = `hsl(var(${tone}))`;
+  const glow = `hsl(var(${tone}) / 0.32)`;
   const uniqueId = `${sentimentKey}-${score}-${animatedScore.toFixed(0)}`;
   const gaugeTheme: GaugeVisualStyle = isDark
     ? {
-        svgFilter: `drop-shadow(0 0 12px ${colors.glowFilter})`,
+        svgFilter: `drop-shadow(0 0 12px ${glow})`,
         glowBlur: 4,
         glowOpacity: 0.3,
         glowStrokeExtra: gap,
-        valueTextShadow: `0 0 30px ${colors.glowFilter}`,
+        valueTextShadow: `0 0 30px ${glow}`,
       }
     : {
-        svgFilter: `drop-shadow(0 0 8px ${colors.glowFilter.replace('0.66', '0.28')})`,
+        svgFilter: `drop-shadow(0 0 8px ${glow})`,
         glowBlur: 3.4,
         glowOpacity: 0.26,
         glowStrokeExtra: Math.max(3, gap * 0.55),
-        valueTextShadow: `0 0 16px ${colors.glowFilter.replace('0.66', '0.22')}`,
+        valueTextShadow: `0 0 16px ${glow}`,
       };
 
   return (
@@ -162,17 +152,8 @@ export const ScoreGauge: React.FC<ScoreGaugeProps> = ({
           <defs>
             {/* Gradient definition - dark: glow gradient; light: clean gradient */}
             <linearGradient id={`gauge-gradient-${uniqueId}`} x1="0%" y1="0%" x2="100%" y2="100%">
-              {isDark ? (
-                <>
-                  <stop offset="0%" stopColor={colors.color} stopOpacity="0.6" />
-                  <stop offset="100%" stopColor={colors.color} stopOpacity="1" />
-                </>
-              ) : (
-                <>
-                  <stop offset="0%" stopColor={colors.lightColor} stopOpacity="0.9" />
-                  <stop offset="100%" stopColor={colors.lightEndColor} stopOpacity="1" />
-                </>
-              )}
+              <stop offset="0%" stopColor={color} stopOpacity="0.65" />
+              <stop offset="100%" stopColor={color} />
             </linearGradient>
 
             <filter id={`gauge-glow-${uniqueId}`}>
@@ -202,7 +183,7 @@ export const ScoreGauge: React.FC<ScoreGaugeProps> = ({
             cy={width / 2}
             r={radius}
             fill="none"
-            stroke={isDark ? colors.color : colors.lightColor}
+            stroke={color}
             strokeWidth={stroke + gaugeTheme.glowStrokeExtra}
             strokeLinecap="round"
             strokeDasharray={`${progress} ${circumference}`}
@@ -236,7 +217,7 @@ export const ScoreGauge: React.FC<ScoreGaugeProps> = ({
           {showLabel && (
             <span
               className={`${labelSize} font-semibold mt-1`}
-              style={{ color: isDark ? colors.color : colors.lightEndColor }}
+              style={{ color: color }}
             >
               {label.toUpperCase()}
             </span>

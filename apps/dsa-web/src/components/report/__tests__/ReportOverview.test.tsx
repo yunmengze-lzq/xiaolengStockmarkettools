@@ -338,11 +338,11 @@ describe('ReportOverview', () => {
       />,
     );
 
-    expect(screen.queryByText('自选')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '加入自选' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /自选/ })).not.toBeInTheDocument();
   });
 
-  it('keeps the stock-only watchlist card for stock reports', () => {
+  it('keeps the stock-only watchlist action for stock reports', () => {
     render(
       <ReportOverview
         meta={{ ...baseMeta, stockCode: '600519', assetType: 'stock' }}
@@ -356,11 +356,10 @@ describe('ReportOverview', () => {
       />,
     );
 
-    expect(screen.getByText('自选')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '加入自选' })).toBeInTheDocument();
   });
 
-  it('keeps the stock-only watchlist card when assetType is absent (legacy)', () => {
+  it('keeps the stock-only watchlist action when assetType is absent (legacy)', () => {
     render(
       <ReportOverview
         meta={{ ...baseMeta, stockCode: '600519' }}
@@ -374,6 +373,6 @@ describe('ReportOverview', () => {
       />,
     );
 
-    expect(screen.getByText('自选')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '加入自选' })).toBeInTheDocument();
   });
 });

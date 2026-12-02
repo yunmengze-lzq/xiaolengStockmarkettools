@@ -12,37 +12,32 @@ from pathlib import Path
 def _seed_news_defaults(root):
     from src.services.intelligence_service import IntelligenceService
 
+    marker = root / "mainstream-news-v2-initialized"
+    if marker.exists():
+        return
     defaults = (
-        ("news-defaults-initialized", [
-            ("SEC Press Releases", "https://www.sec.gov/news/pressreleases.rss", "us", "rss", None),
-            ("Federal Reserve", "https://www.federalreserve.gov/feeds/press_all.xml", "us", "rss", None),
-            ("Reuters · Google News 索引", "https://news.google.com/rss/search?q=site%3Areuters.com%20markets%20when%3A1d&hl=en-US&gl=US&ceid=US%3Aen", "us", "rss", None),
-            ("Bloomberg Markets", "https://feeds.bloomberg.com/markets/news.rss", "us", "rss", None),
-            ("财联社电报 · NewsNow", "https://newsnow.busiyi.world/api/s?id=cls-telegraph", "cn", "newsnow", None),
-            ("金十数据 · NewsNow", "https://newsnow.busiyi.world/api/s?id=jin10", "cn", "newsnow", None),
-        ]),
-        ("nvidia-news-initialized", [
-            ("NVIDIA 官方公告", "https://nvidianews.nvidia.com/cats/press_release.xml", "us", "rss", "NVDA"),
-        ]),
+        ("中国新闻网 · 财经", "https://www.chinanews.com.cn/rss/finance.xml", "cn"),
+        ("SEC Press Releases", "https://www.sec.gov/news/pressreleases.rss", "us"),
+        ("Federal Reserve", "https://www.federalreserve.gov/feeds/press_all.xml", "us"),
+        ("Reuters · Google News 索引", "https://news.google.com/rss/search?q=site%3Areuters.com%20markets%20when%3A1d&hl=en-US&gl=US&ceid=US%3Aen", "us"),
+        ("Bloomberg Markets", "https://feeds.bloomberg.com/markets/news.rss", "us"),
     )
     importer = IntelligenceService()
-    for marker_name, feeds in defaults:
-        marker = root / marker_name
-        if marker.exists():
-            continue
-        seeded = True
-        for name, url, market, source_type, symbol in feeds:
-            if not importer.repo.get_source_by_name(name):
-                try:
-                    importer.repo.create_source({
-                        "name": name, "url": url, "market": market, "source_type": source_type,
-                        "scope_type": "symbol" if symbol else "market", "scope_value": symbol, "enabled": True,
-                    })
-                except Exception:
-                    seeded = False
-                    logging.exception("Could not seed built-in feed %s", name)
-        if seeded:
-            marker.touch()
+    for name, url, market in defaults:
+        if not importer.repo.get_source_by_name(name):
+            importer.repo.create_source({
+                "name": name, "url": url, "market": market, "source_type": "rss",
+                "scope_type": "market", "enabled": True,
+            })
+    # Retire the original bundled relay only when the saved row still matches it.
+    if (root / "news-defaults-initialized").exists():
+        for name, wire in (
+            ("财联社电报 · NewsNow", "cls-telegraph"), ("金十数据 · NewsNow", "jin10"),
+        ):
+            row = importer.repo.get_source_by_name(name)
+            if row and row.url == f"https://newsnow.busiyi.world/api/s?id={wire}":
+                importer.repo.update_source_enabled(row.id, False)
+    marker.touch()
 
 
 def start(private_directory, static_directory, session_secret, preferred_port=0):
@@ -112,6 +107,6 @@ def start(private_directory, static_directory, session_secret, preferred_port=0)
                 logging.exception("Could not initialize news sources")
 
     threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True).start()
-    if any(not (root / marker).exists() for marker in ("news-defaults-initialized", "nvidia-news-initialized")):
+    if not (root / "mainstream-news-v2-initialized").exists():
         threading.Thread(target=seed_when_ready, name="android-news-defaults", daemon=True).start()
     return port

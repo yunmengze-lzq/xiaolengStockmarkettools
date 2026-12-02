@@ -1,5 +1,6 @@
 import { agentApi, type SkillInfo } from '../../api/agent';
 import { loadProfiles, TEMPLATES } from '../../utils/researchProfiles';
+import { BellPlus } from 'lucide-react';
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { portfolioApi } from '../../api/portfolio';
@@ -829,8 +830,8 @@ export const AlertRuleForm: React.FC<AlertRuleFormProps> = ({ onSubmit, isSubmit
             onChange={(event) => setEnabled(event.target.checked)}
             disabled={isSubmitting}
           />
-          <Button type="submit" isLoading={isSubmitting} loadingText={text.creating}>
-            {text.create}
+          <Button type="submit" className="min-h-11" isLoading={isSubmitting} loadingText={text.creating}>
+            <span className="action-icon"><BellPlus className="size-4" aria-hidden="true" /></span>{text.create}
           </Button>
         </div>
         {formError ? <p role="alert" className="text-sm text-danger">{formError}</p> : null}

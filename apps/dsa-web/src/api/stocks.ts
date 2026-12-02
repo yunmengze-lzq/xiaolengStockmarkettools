@@ -29,6 +29,18 @@ export type StockQuote = {
   fetchedAt?: string | null;
 };
 
+export type StockDataCheck = {
+  quote: StockQuote | null;
+  history: StockHistory;
+  attempts: {
+    dataset: string;
+    provider: string;
+    success: boolean;
+    errorType: string | null;
+    error: string | null;
+  }[];
+};
+
 export type ExtractItem = {
   code?: string | null;
   name?: string | null;
@@ -42,9 +54,14 @@ export type ExtractFromImageResponse = {
 };
 
 export const stocksApi = {
-  async getHistory(stockCode: string, period: 'daily' | 'weekly' | 'monthly', days: number): Promise<StockHistory> {
+  async checkData(symbol: string): Promise<StockDataCheck> {
+    const response = await apiClient.get(`/api/v1/stocks/${encodeURIComponent(symbol)}/data-check`, { timeout: 60000 });
+    return toCamelCase<StockDataCheck>(response.data);
+  },
+
+  async getHistory(stockCode: string, period: 'daily' | 'weekly' | 'monthly', days: number, completedOnly?: boolean): Promise<StockHistory> {
     const response = await apiClient.get(`/api/v1/stocks/${encodeURIComponent(stockCode)}/history`, {
-      params: { period, days },
+      params: { period, days, completed_only: completedOnly },
     });
     return toCamelCase<StockHistory>(response.data);
   },

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
 
@@ -288,6 +288,12 @@ class DataCapabilityService:
         providers: List[Dict[str, Any]] = []
 
         for definition in _PROVIDER_DEFINITIONS:
+            if definition.name == "tencent" and os.getenv("DSA_ANDROID_RUNTIME") == "1":
+                definition = replace(definition, dataset_markets={
+                    **definition.dataset_markets,
+                    "quote.realtime": ("cn", "hk", "us"),
+                    "kline.daily": ("cn", "hk", "us"),
+                })
             fetcher = fetcher_map.get(definition.fetcher_name or "")
             configured = self._is_provider_configured(definition)
             enabled = bool(definition.builtin or configured)

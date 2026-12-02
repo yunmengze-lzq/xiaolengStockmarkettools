@@ -13,13 +13,14 @@ export function PriceTerminal({ bars, candles, redUp, bands, maPeriod, nine, zh 
   const active = bars.find(bar => bar.date === activeDate) ?? bars.at(-1);
   useEffect(() => {
     if (!host.current || !bars.length) return;
-    const dark = resolvedTheme !== 'light';
+    const palette = getComputedStyle(host.current);
+    const color = (token: string) => `hsl(${palette.getPropertyValue(token).trim()})`;
     const up = redUp ? '#dc4857' : '#09967c';
     const down = redUp ? '#09967c' : '#dc4857';
-    const grid = dark ? '#353637' : '#e6e5e2';
+    const grid = color('--border');
     const chart = createChart(host.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: dark ? '#191b1d' : '#fff' }, textColor: dark ? '#cfccc6' : '#494743', attributionLogo: true },
+      layout: { background: { type: ColorType.Solid, color: color('--card') }, textColor: color('--secondary-text'), attributionLogo: true },
       grid: { vertLines: { visible: false }, horzLines: { color: grid } },
       timeScale: { borderColor: grid, rightOffset: 2 },
       rightPriceScale: { borderColor: grid }, handleScroll: { vertTouchDrag: false, horzTouchDrag: true, mouseWheel: false, pressedMouseMove: true },
@@ -27,7 +28,7 @@ export function PriceTerminal({ bars, candles, redUp, bands, maPeriod, nine, zh 
     const plotData = bars.map(bar => ({ ...bar, time: bar.date }));
     const price = candles ? chart.addSeries(CandlestickSeries, {
       upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, borderVisible: false,
-    }) : chart.addSeries(LineSeries, { color: dark ? '#e7bd68' : '#904431', lineWidth: 2 });
+    }) : chart.addSeries(LineSeries, { color: color('--primary'), lineWidth: 2 });
     price.setData(plotData.map(bar => ({ ...bar, value: bar.close })));
     if (maPeriod) {
       const line = chart.addSeries(LineSeries,{title: `MA${maPeriod}`, color:'#9b78ca',lineWidth:1,priceLineVisible:false});
@@ -40,7 +41,7 @@ export function PriceTerminal({ bars, candles, redUp, bands, maPeriod, nine, zh 
       }
     }
     if (nine) createSeriesMarkers(price, plotData.filter(bar => Math.abs(bar.streak) === 9).map(bar => ({
-      time: bar.time, position: bar.streak > 0 ? 'aboveBar' : 'belowBar', shape: 'circle', color: dark ? '#e2c482' : '#75541e', text: bar.streak > 0 ? '↑9' : '↓9', size: 0.5,
+      time: bar.time, position: bar.streak > 0 ? 'aboveBar' : 'belowBar', shape: 'circle', color: color('--primary'), text: bar.streak > 0 ? '↑9' : '↓9', size: 0.5,
     })));
     if (plotData.some(bar=>bar.volume != null)) {
     const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false }, 1);

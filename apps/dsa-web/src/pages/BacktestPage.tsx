@@ -1,9 +1,9 @@
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { RuleBacktest } from '../components/dashboard/RuleBacktest';
 import AnalyticFigure from '../components/common/AnalyticFigure';
 import type React from 'react';
 import { useState, useEffect, useCallback } from 'react';
-import { Check, Minus, X } from 'lucide-react';
+import { Check, ChevronDown, Filter, FlaskConical, History, Minus, Play, ScanSearch, X } from 'lucide-react';
 import { backtestApi } from '../api/backtest';
 import type { ParsedApiError } from '../api/error';
 import { getParsedApiError } from '../api/error';
@@ -448,16 +448,15 @@ const BacktestPage: React.FC = () => {
 
   return (
     <div className="min-h-full flex flex-col rounded-[1.5rem] bg-transparent">
-      <div className="px-4 pt-5">
-        <h1 className="text-xl font-semibold">{language === 'zh' ? '量化回测' : 'Quantitative research · Report backtests'}</h1>
+      <div className="px-1.5 pt-2 sm:px-4 sm:pt-5">
+        <h1 className="flex items-center gap-2 text-xl font-semibold"><FlaskConical className="size-5 text-primary" aria-hidden="true" />{language === 'zh' ? '量化回测' : 'Quantitative backtests'}</h1>
         <RuleBacktest key={locationKey} />
       </div>
-      <details className="mx-4 rounded-xl border border-border p-3" onToggle={event => { if (event.currentTarget.open) setReportPanelOpened(true); }}><summary className="cursor-pointer font-semibold">{language === 'zh' ? '评估已有 AI 报告' : 'Evaluate saved AI reports'}</summary><div>
-        <h2 className="mt-5 font-semibold">{language === 'zh' ? '历史报告回测' : 'Report backtests'}</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-secondary-text">{language === 'zh'
+      <details className="group mx-1.5 rounded-xl border border-border bg-card px-3 sm:mx-4" onToggle={event => { if (event.currentTarget.open) setReportPanelOpened(true); }}><summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-2 text-sm font-semibold"><History className="size-4 text-primary" aria-hidden="true" /><span className="flex-1">{language === 'zh' ? '评估已有 AI 报告' : 'Evaluate saved AI reports'}</span><ChevronDown className="size-4 text-secondary-text transition-transform group-open:rotate-180" aria-hidden="true" /></summary><div>
+        <p className="max-w-3xl text-sm leading-6 text-secondary-text">{language === 'zh'
           ? '已有分析报告后，选择股票与观察窗口，运行回测，查看历史建议在后续行情中的表现。想先按规则找标的，可以从策略选股开始。'
           : 'Choose a stock and evaluation window to measure prior reports against subsequent prices. Use screening to find candidates by rule.'}</p>
-        <a className="inline-flex min-h-11 items-center text-sm underline" href="/screening">{language === 'zh' ? '打开策略选股 →' : 'Open screening →'}</a>
+        <Link className="inline-flex min-h-11 items-center gap-1.5 text-sm text-primary hover:underline" to="/screening"><ScanSearch className="size-4" aria-hidden="true" />{language === 'zh' ? '打开策略选股' : 'Open screening'}</Link>
       </div>
       {/* Header */}
       <header className="flex-shrink-0 border-b border-white/5 px-3 py-3 sm:px-4">
@@ -479,7 +478,7 @@ const BacktestPage: React.FC = () => {
             disabled={isLoadingResults}
             className="btn-secondary flex items-center gap-1.5 whitespace-nowrap"
           >
-            {text.filter}
+            <Filter className="size-4 text-primary" aria-hidden="true" />{text.filter}
           </button>
           <div className="flex items-center gap-2 whitespace-nowrap lg:w-40 lg:justify-between">
             <span className="text-xs text-muted-text">{text.evalWindow}</span>
@@ -564,7 +563,7 @@ const BacktestPage: React.FC = () => {
                 {text.running}
               </>
             ) : (
-              text.runBacktest
+              <><span className="action-icon"><Play className="size-4" aria-hidden="true" /></span>{text.runBacktest}</>
             )}
           </button>
         </div>

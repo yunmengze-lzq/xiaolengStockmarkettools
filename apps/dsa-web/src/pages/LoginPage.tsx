@@ -1,7 +1,7 @@
+import { BrandMark } from '../components/theme/BrandMark';
 import type React from 'react';
 import { useState, useEffect } from 'react';
-import { motion } from "motion/react";
-import { Lock, Loader2, Network, ShieldCheck } from "lucide-react";
+import { Lock, ShieldCheck } from "lucide-react";
 import { Button, Input } from '../components/common';
 import { UiLanguageToggle } from '../components/i18n/UiLanguageToggle';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -61,16 +61,11 @@ const LoginPage: React.FC = () => {
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,hsl(var(--primary)/0.08),transparent_46%)]" />
 
       <div className="sm:mx-auto sm:w-full sm:max-w-md relative z-10">
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: "easeOut" }}
-          className="flex flex-col items-center justify-center mb-10 relative"
+        <div
+          className="flex flex-col items-center justify-center mb-7 relative"
         >
           <div className="mt-8 flex flex-col items-center">
-            <div className="mb-6 h-20 w-20 overflow-hidden rounded-2xl border border-[var(--login-accent-border)] bg-card shadow-soft-card">
-              <img src="/brand-avatar.png" alt="DSA Research" className="h-full w-full scale-[1.55] object-cover object-[center_38%]" />
-            </div>
+            <BrandMark className="mb-6 size-20 rounded-2xl" />
             <h2 className="text-4xl font-extrabold tracking-tighter text-[var(--login-text-primary)] sm:text-6xl">
               <span className="bg-gradient-to-r from-[var(--login-text-primary)] via-[var(--login-text-primary)] to-[var(--login-text-secondary)] bg-clip-text text-transparent">DAILY </span>
               <span className="bg-gradient-to-r from-[var(--login-brand-start)] to-[var(--login-brand-end)] bg-clip-text text-transparent drop-shadow-[0_0_20px_var(--login-accent-glow)]">STOCK</span>
@@ -80,36 +75,23 @@ const LoginPage: React.FC = () => {
             </h3>
           </div>
 
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.3 }}
-            className="mt-6 flex items-center gap-2 rounded-full border border-[var(--login-accent-border)] bg-[var(--login-accent-soft)] px-3 py-1 text-[10px] font-medium text-[var(--login-accent-text)] backdrop-blur-sm"
-          >
-            <Network className="h-3 w-3" />
-            <span>V3.X QUANTITATIVE SYSTEM</span>
-          </motion.div>
-        </motion.div>
 
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.5, delay: 0.1 }}
-          className="relative group z-20 pointer-events-auto"
+        </div>
+
+        <div
+          className="panel-enter relative z-20 pointer-events-auto"
         >
-          {/* Card Border Glow */}
-          <div className="pointer-events-none absolute -inset-0.5 rounded-3xl bg-gradient-to-b from-[var(--login-accent-glow)] to-[hsl(214_100%_56%_/_0.18)] opacity-50 blur-sm transition duration-1000 group-hover:opacity-100 group-hover:duration-200" />
 
           <div className="pointer-events-auto relative flex flex-col overflow-hidden rounded-3xl border border-[var(--login-border-card)] bg-[var(--login-bg-card)]/80 p-8 shadow-2xl backdrop-blur-xl">
             {/* Inner corner glow */}
             <div className="absolute -right-20 -top-20 h-40 w-40 rounded-full bg-[var(--login-accent-soft)] blur-[50px]" />
-            <div className="absolute -bottom-20 -left-20 h-40 w-40 rounded-full bg-blue-600/10 blur-[50px]" />
+            <div className="absolute -bottom-20 -left-20 h-40 w-40 rounded-full bg-primary/10 blur-[50px]" />
 
             <div className="mb-8">
               <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-[var(--login-text-primary)]">
                 {isFirstTime ? (
                   <>
-                    <ShieldCheck className="h-6 w-6 text-emerald-400" />
+                    <ShieldCheck className="h-6 w-6 text-primary" />
                     <span>{t('login.setupTitle')}</span>
                   </>
                 ) : (
@@ -161,10 +143,8 @@ const LoginPage: React.FC = () => {
               </div>
 
               {error && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  className="overflow-hidden"
+                <div
+                  className="panel-enter overflow-hidden"
                 >
                   <SettingsAlert
                     title={isFirstTime ? t('login.setupFailed') : t('login.validationFailed')}
@@ -172,50 +152,24 @@ const LoginPage: React.FC = () => {
                     variant="error"
                     className="!border-[var(--login-error-border)] !bg-[var(--login-error-bg)] !text-[var(--login-error-text)]"
                   />
-                </motion.div>
+                </div>
               )}
 
               <Button
                 type="submit"
-                variant="primary"
                 size="lg"
-                className="group/btn relative h-12 w-full overflow-hidden rounded-xl border-0 bg-gradient-to-r from-[var(--login-brand-button-start)] to-[var(--login-brand-button-end)] font-medium text-[var(--login-button-text)] shadow-lg shadow-[0_18px_36px_var(--login-accent-glow)] hover:from-[var(--login-brand-button-start-hover)] hover:to-[var(--login-brand-button-end-hover)]"
-                disabled={isSubmitting}
+                className="mt-1 w-full"
+                isLoading={isSubmitting}
+                loadingText={t(isFirstTime ? 'login.setupSubmitting' : 'login.loginSubmitting')}
               >
-                <div className="relative z-10 flex items-center justify-center gap-2">
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>{isFirstTime ? t('login.setupSubmitting') : t('login.loginSubmitting')}</span>
-                    </>
-                  ) : (
-                    <span>{isFirstTime ? t('login.setupSubmit') : t('login.loginSubmit')}</span>
-                  )}
-                </div>
-                <div className="absolute inset-0 z-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] pointer-events-none" />
+                <span className="action-icon"><Lock className="size-4" aria-hidden="true" /></span>
+                {t(isFirstTime ? 'login.setupSubmit' : 'login.loginSubmit')}
               </Button>
             </form>
           </div>
-        </motion.div>
+        </div>
 
-        {/* Footer info */}
-        <motion.p 
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.6 }}
-          className="mt-8 text-center font-mono text-xs uppercase tracking-wider text-[var(--login-text-muted)]"
-        >
-          DSA Research · Personal workspace
-        </motion.p>
       </div>
-
-      <style dangerouslySetInnerHTML={{ __html: `
-        @keyframes shimmer {
-          100% {
-            transform: translateX(100%);
-          }
-        }
-      `}} />
     </div>
   );
 };

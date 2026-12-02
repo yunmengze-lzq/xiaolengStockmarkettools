@@ -157,6 +157,19 @@ def fetch_enabled_sources() -> IntelligenceFetchResponse:
         raise _internal_error("Fetch enabled intelligence sources failed", exc)
 
 
+@router.post("/items/{item_id}/translate")
+def translate_item(item_id: int) -> dict:
+    try:
+        result = IntelligenceService().translate_item(item_id)
+    except IntelligenceServiceError as exc:
+        raise HTTPException(status_code=503, detail={"error": str(exc), "message": str(exc)})
+    except Exception as exc:
+        raise _internal_error("Translation failed", exc)
+    if result is None:
+        raise _not_found("News item not found")
+    return result
+
+
 @router.get("/items", response_model=IntelligenceItemListResponse, responses={500: {"model": ErrorResponse}}, summary="List persisted intelligence items")
 def list_items(
     scope_type: Optional[str] = Query(None),

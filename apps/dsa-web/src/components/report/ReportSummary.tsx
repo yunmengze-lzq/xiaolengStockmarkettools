@@ -58,7 +58,7 @@ export const ReportSummary: React.FC<ReportSummaryProps> = ({
   }
 
   return (
-    <div className="space-y-5 pb-8 animate-fade-in">
+    <div className="min-w-0 max-w-full space-y-3 pb-6 sm:space-y-5 animate-fade-in">
       {/* 概览区（首屏） */}
       <ReportOverview
         meta={meta}
@@ -74,28 +74,35 @@ export const ReportSummary: React.FC<ReportSummaryProps> = ({
       {/* 资讯区 */}
       <ReportNews recordId={recordId} limit={8} language={reportLanguage} />
 
-      {/* 输入数据块低敏摘要 */}
-      <AnalysisContextSummary
-        overview={details?.analysisContextPackOverview}
-        language={reportLanguage}
-      />
+      {(details || recordId != null || diagnosticSummary) && (
+        <details className="min-w-0 rounded-xl border border-border bg-card px-3 py-1 sm:px-4">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">{reportLanguage === 'zh' ? '分析依据与诊断' : 'Evidence and diagnostics'}</summary>
+          <div className="min-w-0 space-y-3 pb-3">
+            {/* 输入数据块低敏摘要 */}
+            <AnalysisContextSummary
+              overview={details?.analysisContextPackOverview}
+              language={reportLanguage}
+            />
 
-      {/* 运行诊断摘要 */}
-      <ReportDiagnostics
-        recordId={recordId}
-        summary={diagnosticSummary}
-        language={reportLanguage}
-        onOpenRunFlow={onOpenRunFlow}
-      />
+            {/* 运行诊断摘要 */}
+            <ReportDiagnostics
+              recordId={recordId}
+              summary={diagnosticSummary}
+              language={reportLanguage}
+              onOpenRunFlow={onOpenRunFlow}
+            />
 
-      {/* 透明度与追溯区 */}
-      <ReportDetails details={details} recordId={recordId} language={reportLanguage} />
+            {/* 透明度与追溯区 */}
+            <ReportDetails details={details} recordId={recordId} language={reportLanguage} />
 
-      {/* 分析模型标记（Issue #528）— 报告末尾 */}
-      {shouldShowModel && (
-        <p className="px-1 text-xs text-muted-text">
-          {text.analysisModel}: {modelUsed}
-        </p>
+            {/* 分析模型标记（Issue #528）— 报告末尾 */}
+            {shouldShowModel && (
+              <p className="px-1 text-xs text-muted-text">
+                {text.analysisModel}: {modelUsed}
+              </p>
+            )}
+          </div>
+        </details>
       )}
     </div>
   );

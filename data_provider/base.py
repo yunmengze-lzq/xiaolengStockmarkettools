@@ -15,6 +15,7 @@
 """
 
 import logging
+import os
 import random
 import time
 from threading import BoundedSemaphore, RLock, Thread
@@ -2010,6 +2011,14 @@ class DataFetcherManager:
         market = "us" if is_us else "hk" if is_hk else "jp" if is_jp else "kr" if is_kr else "tw" if is_tw else "cn"
         if market != "cn":
             fetchers = self._filter_daily_fetchers_for_market(fetchers, market)
+        if os.getenv("DSA_ANDROID_RUNTIME") == "1" and market in {"us", "hk"}:
+            tencent = self._get_fetcher_by_name("TencentFetcher", capability="daily_data")
+            if tencent is not None:
+                if is_hk:
+                    index = next((i for i, f in enumerate(fetchers) if f.name == "AkshareFetcher"), len(fetchers))
+                    fetchers.insert(index, tencent)
+                else:
+                    fetchers.append(tencent)
         fetchers = self._filter_fetchers_by_capability(fetchers, capability="daily_data")
         total_fetchers = len(fetchers)
 
@@ -2035,6 +2044,8 @@ class DataFetcherManager:
             # 单项调整(如 YFINANCE_PRIORITY=0)即时生效;指数/Longbridge preferred 的锚定首选不被普通优先级覆盖
             pin_first = bool(is_us_index or prefer_lb)
             source_order = self._order_us_sources_by_priority(source_order, pin_first=pin_first)
+            if os.getenv("DSA_ANDROID_RUNTIME") == "1":
+                source_order.insert(source_order.index("YfinanceFetcher") + 1, "TencentFetcher")
             market_label = "美股指数" if is_us_index else "美股"
 
             for order_index, src_name in enumerate(source_order):
@@ -2528,6 +2539,7 @@ class DataFetcherManager:
             return None
 
         if is_us or is_hk:
+            mobile = os.getenv("DSA_ANDROID_RUNTIME") == "1"
             prefer_lb = self._longbridge_preferred() and not is_us_index
             if is_us:
                 primary_src = "LongbridgeFetcher" if prefer_lb else "YfinanceFetcher"
@@ -2545,7 +2557,12 @@ class DataFetcherManager:
                     ).split(",")
                     if source.strip()
                 ]
+                if mobile:
+                    fallback_index = next((i for i, source in enumerate(hk_priority) if source in {"akshare", "yfinance"}), len(hk_priority))
+                    if "tencent" not in hk_priority:
+                        hk_priority.insert(fallback_index, "tencent")
                 source_map = {
+                    "tencent": ("TencentFetcher", {}),
                     "futu": ("FutuFetcher", {}),
                     "longbridge": ("LongbridgeFetcher", {}),
                     "akshare": ("AkshareFetcher", {"source": "hk"}),
@@ -2590,7 +2607,7 @@ class DataFetcherManager:
                 if primary_quote is not None:
                     # 用后续数据源补充缺失字段（volume_ratio / turnover_rate / 估值 / 市值），
                     # 保持与美股路径一致的 _supplement_quote 补字段能力。
-                    for source in hk_priority[primary_src_index + 1:]:
+                    for source in ([] if mobile and primary_token == "tencent" else hk_priority[primary_src_index + 1:]):
                         mapped = source_map.get(source)
                         if mapped is None:
                             continue
@@ -2619,6 +2636,8 @@ class DataFetcherManager:
                 primary_quote = self._supplement_quote(
                     stock_code, primary_quote, secondary_src, **secondary_kw, **target_kwargs,
                 )
+            if mobile and primary_quote is None:
+                primary_quote = self._try_fetcher_quote(stock_code, "TencentFetcher", **target_kwargs)
             if is_us and not is_us_index and primary_quote is not None:
                 for extra_src in ["FinnhubFetcher", "AlphaVantageFetcher"]:
                     primary_quote = self._supplement_quote(

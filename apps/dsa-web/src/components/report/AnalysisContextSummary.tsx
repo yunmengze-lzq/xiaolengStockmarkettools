@@ -164,7 +164,7 @@ const TEXT = {
 const MISSING_REASON_LABELS: Record<ReportLanguage, Record<string, string>> = {
   zh: {
     daily_bars_missing: '日线数据未进入本次分析，技术指标可能不完整；请检查日线数据源、网络或限流后重新分析',
-    news_context_missing: '新闻未进入本次 LLM 分析，结论未使用新闻上下文；报告页相关资讯由独立接口补充，显示与否不代表已进入本次分析。请检查「接入与配置」里的搜索服务，也可先到资讯核对来源；公共订阅不保证每只个股都有匹配新闻',
+    news_context_missing: '本次分析没有使用新闻。可能是近期没有匹配消息，也可能是订阅未抓取或搜索服务不可用。可在「数据状态」核对资讯来源，或在「新闻订阅」绑定公司专用来源。报告页的相关资讯独立加载，可查看本次分析的数据记录确认使用了哪些新闻',
     realtime_quote_missing: '实时行情未进入本次分析，当前价格相关结论可能受限；请检查行情数据源、网络或限流后重新分析',
     trend_result_missing: '技术分析结果未进入本次分析，技术面判断可能不完整；请先到行情页确认日线数量和日期；日线缺失时应先恢复行情，再重新生成报告',
     fundamental_context_missing: '基本面未进入本次分析，结论未使用基本面数据；请检查基本面数据源、网络或限流后重新分析',
@@ -179,7 +179,7 @@ const MISSING_REASON_LABELS: Record<ReportLanguage, Record<string, string>> = {
   },
   en: {
     daily_bars_missing: 'Daily bars were not included, so technical indicators may be incomplete; check the daily data source, network, or rate limits and rerun',
-    news_context_missing: 'News was not included in this LLM run, so the conclusion did not use news context; related news on the report page is loaded separately and does not indicate that it was used in this analysis. Check search configuration, network, or rate limits and rerun',
+    news_context_missing: 'This analysis used no news. There may be no recent matches, the feed may not have been fetched, or search may be unavailable. Check feeds in Data status or link a company feed in News subscriptions. Related articles shown on the report page are loaded separately',
     realtime_quote_missing: 'Real-time quotes were not included, so price-related conclusions may be limited; check the quote source, network, or rate limits and rerun',
     trend_result_missing: 'Technical analysis was not included, so the technical view may be incomplete; check daily-bar completeness and rerun',
     fundamental_context_missing: 'Fundamentals were not included, so the conclusion did not use fundamental data; check the data source, network, or rate limits and rerun',

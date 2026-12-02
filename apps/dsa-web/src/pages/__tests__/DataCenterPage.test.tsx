@@ -118,8 +118,10 @@ describe('DataCenterPage', () => {
   it('renders the canonical overview without requesting or exposing configuration values', async () => {
     render(<MemoryRouter><DataCenterPage /></MemoryRouter>);
 
-    expect(await screen.findByRole('heading', { name: '数据中心' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '数据状态' })).toBeInTheDocument();
     expect(getOverview).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { name: '行情来源' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '检测三地行情' })).toBeInTheDocument();
     expect(screen.getByText('AkShare')).toBeInTheDocument();
     expect(screen.getByText('screening.snapshot')).toBeInTheDocument();
     expect(screen.getByText('cn: tencent / us: yfinance')).toBeInTheDocument();
@@ -149,7 +151,7 @@ describe('DataCenterPage', () => {
     render(<MemoryRouter><DataCenterPage /></MemoryRouter>);
 
     expect(await screen.findByText('数据概览加载失败')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    fireEvent.click(screen.getByRole('button', { name: '重试行情' }));
     expect(await screen.findByText('暂无能力数据')).toBeInTheDocument();
     await waitFor(() => expect(getOverview).toHaveBeenCalledTimes(2));
   });

@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import ipaddress
 import json
 import logging
+import os
 import re
 import socket
 import threading
@@ -14,6 +16,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from functools import lru_cache
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 from xml.etree import ElementTree as ET
@@ -85,12 +88,12 @@ _AUTO_FETCH_MIN_INTERVAL_SECONDS = 60 * 60
 _BUILTIN_SOURCE_TEMPLATES = [
     {
         "template_id": "sec-company-news",
-        "name": "SEC Latest Filings",
+        "name": "SEC Press Releases",
         "source_type": "rss",
         "url": "https://www.sec.gov/news/pressreleases.rss",
         "scope_type": "market",
         "market": "us",
-        "description": "SEC official press release RSS feed for US market evidence.",
+        "description": "SEC regulatory press releases. Company filings are available separately via EDGAR.",
     },
     {
         "template_id": "hkex-news",
@@ -99,7 +102,7 @@ _BUILTIN_SOURCE_TEMPLATES = [
         "url": "https://www.hkex.com.hk/Services/RSS-Feeds/News-Releases?sc_lang=en",
         "scope_type": "market",
         "market": "hk",
-        "description": "HKEX public news entry for Hong Kong market evidence. Test before enabling.",
+        "description": "HKEX exchange press releases. Listed-company announcements are available separately on HKEXnews.",
     },
     {
         "template_id": "global-marketwatch",
@@ -150,8 +153,68 @@ _NEWSNOW_DEFAULT_SOURCE_DEFS = [
 ]
 
 
+def _fetch_error(exc: Exception) -> str:
+    # Record the failure class without storing URLs, auth headers or proxy credentials.
+    if isinstance(exc, requests.exceptions.SSLError):
+        return "TLS certificate or handshake failed"
+    if isinstance(exc, requests.exceptions.Timeout):
+        return "Connection timed out"
+    if isinstance(exc, requests.exceptions.HTTPError) and exc.response is not None:
+        return f"Source returned HTTP {exc.response.status_code}"
+    if isinstance(exc, requests.exceptions.ConnectionError):
+        return "Could not connect to source (network or DNS)"
+    return _UPSTREAM_FETCH_FAILURE_MESSAGE
+
+
 class IntelligenceServiceError(ValueError):
     """User-facing validation error for intelligence operations."""
+
+
+@lru_cache(maxsize=256)
+def translate_news_text(title: str, summary: str) -> dict[str, str]:
+    """Translate a stored public news excerpt without using the analysis model."""
+    key = os.getenv("NEWS_TRANSLATOR_AZURE_KEY", "").strip()
+    try:
+        if key:
+            headers = {"Ocp-Apim-Subscription-Key": key}
+            region = os.getenv("NEWS_TRANSLATOR_AZURE_REGION", "").strip()
+            if region:
+                headers["Ocp-Apim-Subscription-Region"] = region
+            parts = [title, summary] if summary else [title]
+            response = requests.post(
+                "https://api.cognitive.microsofttranslator.com/translate",
+                headers=headers, params={"api-version": "3.0", "to": "zh-Hans"},
+                json=[{"text": part} for part in parts], timeout=(3, 8), allow_redirects=False,
+            )
+            response.raise_for_status()
+            texts = [entry["translations"][0]["text"].strip() for entry in response.json()]
+            if len(texts) != len(parts) or not all(texts):
+                raise ValueError("Missing translated text")
+            return {"title": texts[0], "summary": texts[1] if summary else ""}
+        # Anonymous translation is kept to the headline, preserving the original summary.
+        response = requests.get(
+            "https://api.mymemory.translated.net/get",
+            params={"q": title.encode("utf-8")[:500].decode("utf-8", errors="ignore"), "langpair": "en|zh-CN"},
+            timeout=(3, 8), allow_redirects=False,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if str(payload.get("responseStatus")) == "429" or payload.get("quotaFinished"):
+            raise IntelligenceServiceError("translation_quota")
+        translated = html.unescape(payload["responseData"]["translatedText"]).strip()
+        if translated.startswith("MYMEMORY WARNING"):
+            raise IntelligenceServiceError("translation_quota")
+        if str(payload.get("responseStatus")) != "200" or not re.search(r"[\u3400-\u9fff]", translated):
+            raise ValueError("Missing Chinese translation")
+        return {"title": translated, "summary": ""}
+    except IntelligenceServiceError:
+        raise
+    except requests.HTTPError as exc:
+        if exc.response is not None and exc.response.status_code == 429:
+            raise IntelligenceServiceError("translation_quota") from exc
+        raise IntelligenceServiceError("translation_failed") from exc
+    except (requests.RequestException, ValueError, TypeError, KeyError, IndexError, AttributeError) as exc:
+        raise IntelligenceServiceError("translation_failed") from exc
 
 
 @dataclass(frozen=True)
@@ -237,7 +300,7 @@ class IntelligenceService:
         for template in self._builtin_source_templates():
             payload = {key: value for key, value in template.items() if key != "template_id"}
             payload.update({key: value for key, value in request_fields.items() if value is not None})
-            existing = self.repo.get_source_by_name(str(payload["name"]))
+            existing = self._find_builtin_source(template, str(payload["name"]))
             if existing is not None:
                 items.append({"created": False, "source": self._source_to_dict(existing)})
                 continue
@@ -255,7 +318,7 @@ class IntelligenceService:
         for template in templates:
             name = str(template["name"])
             try:
-                existing = self.repo.get_source_by_name(name)
+                existing = self._find_builtin_source(template, name)
                 if existing is not None:
                     if not existing.enabled:
                         self.repo.update_source_enabled(existing.id, True)
@@ -275,6 +338,14 @@ class IntelligenceService:
             "total": len(templates),
         }
 
+    def _find_builtin_source(self, template: Dict[str, Any], name: str) -> Optional[IntelligenceSource]:
+        existing = self.repo.get_source_by_name(name)
+        if existing is None and name == "SEC Press Releases" and template["template_id"] == "sec-company-news":
+            legacy = self.repo.get_source_by_name("SEC Latest Filings")
+            if legacy is not None and legacy.url == template["url"]:
+                return legacy
+        return existing
+
     def list_items(self, **filters: Any) -> Dict[str, Any]:
         rows, total = self.repo.list_items(**filters)
         return {
@@ -283,6 +354,16 @@ class IntelligenceService:
             "page": max(1, int(filters.get("page") or 1)),
             "page_size": max(1, min(int(filters.get("page_size") or 50), 100)),
         }
+
+    def translate_item(self, item_id: int) -> Optional[Dict[str, str]]:
+        item = self.repo.get_item(item_id)
+        if item is None:
+            return None
+        title = item.title.strip()[:300]
+        summary = self._clean_text(item.summary or "")[:900]
+        if re.search(r"[\u3400-\u9fff]", title) and not re.search(r"[A-Za-z]{3,} +[A-Za-z]{3,}", title):
+            return {"title": title, "summary": summary}
+        return translate_news_text(title, summary)
 
     def test_source(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         fields = self._normalize_source_fields(payload)
@@ -307,7 +388,7 @@ class IntelligenceService:
             saved = 0 if dry_run else self.repo.upsert_items(item_fields)
             deleted = 0 if dry_run else self.repo.apply_retention(self.config.news_intel_retention_days)
             if not dry_run:
-                self.repo.update_source_status(source.id, status="success", error=None, fetched_at=now)
+                self.repo.update_source_status(source.id, status="success" if entries else "empty", error=None, fetched_at=now)
             return {
                 "ok": True,
                 "source_id": source.id,
@@ -537,7 +618,7 @@ class IntelligenceService:
         except IntelligenceServiceError:
             raise
         except Exception as exc:
-            raise IntelligenceServiceError(_UPSTREAM_FETCH_FAILURE_MESSAGE) from exc
+            raise IntelligenceServiceError(_fetch_error(exc)) from exc
         finally:
             if response is not None:
                 response.close()
@@ -576,7 +657,7 @@ class IntelligenceService:
         except IntelligenceServiceError:
             raise
         except Exception as exc:
-            raise IntelligenceServiceError(_UPSTREAM_FETCH_FAILURE_MESSAGE) from exc
+            raise IntelligenceServiceError(_fetch_error(exc)) from exc
         finally:
             if response is not None:
                 response.close()
@@ -745,16 +826,17 @@ class IntelligenceService:
 
     @staticmethod
     def _source_to_dict(source: IntelligenceSource) -> Dict[str, Any]:
+        legacy_sec_feed = source.name == "SEC Latest Filings" and source.url == _BUILTIN_SOURCE_TEMPLATES[0]["url"]
         return {
             "id": source.id,
-            "name": source.name,
+            "name": "SEC Press Releases" if legacy_sec_feed else source.name,
             "source_type": source.source_type,
             "url": source.url,
             "enabled": bool(source.enabled),
             "scope_type": source.scope_type,
             "scope_value": source.scope_value,
             "market": source.market,
-            "description": source.description,
+            "description": _BUILTIN_SOURCE_TEMPLATES[0]["description"] if legacy_sec_feed else source.description,
             "last_status": source.last_status,
             "last_error": source.last_error,
             "last_fetched_at": IntelligenceService._iso(source.last_fetched_at),

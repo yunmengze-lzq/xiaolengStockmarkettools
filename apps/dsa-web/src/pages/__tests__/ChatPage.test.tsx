@@ -311,7 +311,7 @@ describe('ChatPage', () => {
       </StrictMode>,
     );
 
-    expect(await screen.findByPlaceholderText(/分析 600519/)).toBeEnabled();
+    expect(await screen.findByRole('textbox', { name: '股票问题' })).toBeEnabled();
     expect(screen.queryByText('正在确认问股运行环境')).not.toBeInTheDocument();
   });
 
@@ -332,8 +332,9 @@ describe('ChatPage', () => {
     );
 
     expect(await screen.findByText('正在确认问股运行环境')).toBeInTheDocument();
-    const input = screen.getByPlaceholderText(/分析 600519/);
+    const input = screen.getByRole('textbox', { name: '股票问题' });
     expect(input).toBeDisabled();
+    fireEvent.click(screen.getByText('查看提问示例', { selector: 'summary' }));
     expect(screen.getByRole('button', { name: '分析比亚迪趋势' })).toBeDisabled();
     expect(screen.getByText(/不会调用模型或读取股票数据/)).toBeInTheDocument();
     status.resolve({
@@ -366,7 +367,7 @@ describe('ChatPage', () => {
     );
     render(<RouterProvider router={router} />);
 
-    const input = await screen.findByPlaceholderText(/分析 600519/);
+    const input = await screen.findByRole('textbox', { name: '股票问题' });
     expect(input).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '前往 Agent 设置' }));
     expect(await screen.findByText('Agent settings destination')).toBeInTheDocument();
@@ -386,11 +387,11 @@ describe('ChatPage', () => {
     );
 
     expect(await screen.findByText('暂时无法读取问股运行状态')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/分析 600519/)).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: '股票问题' })).toBeDisabled();
     expect(mockGetStatus).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', { name: '重新检查' }));
-    await waitFor(() => expect(screen.getByPlaceholderText(/分析 600519/)).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '股票问题' })).toBeEnabled());
     expect(mockGetStatus).toHaveBeenCalledTimes(2);
   });
 
@@ -413,7 +414,7 @@ describe('ChatPage', () => {
       </MemoryRouter>,
     );
 
-    const input = await screen.findByPlaceholderText(/分析 600519/);
+    const input = await screen.findByRole('textbox', { name: '股票问题' });
     fireEvent.change(input, { target: { value: '分析 AAPL' } });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(mockStartStream).toHaveBeenCalledTimes(1));
@@ -443,7 +444,7 @@ describe('ChatPage', () => {
       mockStockIndexState.index = [];
       mockStockIndexState.loading = true;
       render(<MemoryRouter initialEntries={['/chat']}><ChatPage /></MemoryRouter>);
-      const input = await screen.findByPlaceholderText(/分析 600519/);
+      const input = await screen.findByRole('textbox', { name: '股票问题' });
       for (const message of ['分析上证指数', '分析 005930.KS', '换成 000001', '比较 sh000001 和 000001']) {
         fireEvent.change(input, { target: { value: message } });
         fireEvent.click(screen.getByRole('button', { name: '发送' }));
@@ -469,7 +470,7 @@ describe('ChatPage', () => {
     expect(await screen.findByLabelText('当前讨论对象')).toHaveTextContent(name);
     if (type === 'index') expect(screen.queryByText('加入自选')).not.toBeInTheDocument();
     else expect(await screen.findByText('加入自选')).toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText(/分析 600519/), { target: { value: '风险呢' } });
+    fireEvent.change(screen.getByRole('textbox', { name: '股票问题' }), { target: { value: '风险呢' } });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(mockStartStream).toHaveBeenLastCalledWith(
       expect.objectContaining({ message: '风险呢', context: undefined }), expect.anything()));
@@ -481,7 +482,7 @@ describe('ChatPage', () => {
     });
     mockStartStream.mockImplementationOnce(async () => undefined);
     render(<MemoryRouter initialEntries={['/chat']}><ChatPage /></MemoryRouter>);
-    const input = await screen.findByPlaceholderText(/分析 600519/);
+    const input = await screen.findByRole('textbox', { name: '股票问题' });
     fireEvent.change(input, { target: { value: '风险呢' } });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(mockStartStream).toHaveBeenCalledTimes(1));
@@ -497,7 +498,7 @@ describe('ChatPage', () => {
       code: 'backend_removed', status: 400, category: 'http_error' });
     mockStartStream.mockImplementationOnce(async () => undefined);
     render(<MemoryRouter initialEntries={['/chat']}><ChatPage /></MemoryRouter>);
-    const input = await screen.findByPlaceholderText(/分析 600519/);
+    const input = await screen.findByRole('textbox', { name: '股票问题' });
     fireEvent.change(input, { target: { value: '风险呢' } });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(mockStartStream).toHaveBeenCalledTimes(1));
@@ -867,7 +868,7 @@ describe('ChatPage', () => {
     expect(await screen.findByRole('checkbox', { name: '均线金叉' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: '趋势分析' })).not.toBeChecked();
 
-    fireEvent.change(screen.getByPlaceholderText(/分析 600519/), {
+    fireEvent.change(screen.getByRole('textbox', { name: '股票问题' }), {
       target: { value: '继续分析' },
     });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
@@ -888,7 +889,7 @@ describe('ChatPage', () => {
     );
 
     expect(await screen.findByRole('checkbox', { name: '趋势分析' })).toBeChecked();
-    fireEvent.change(screen.getByPlaceholderText(/分析 600519/), {
+    fireEvent.change(screen.getByRole('textbox', { name: '股票问题' }), {
       target: { value: '分析 AAPL' },
     });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
@@ -911,7 +912,7 @@ describe('ChatPage', () => {
     );
 
     expect(await screen.findByRole('checkbox', { name: '趋势分析' })).toBeChecked();
-    fireEvent.change(screen.getByPlaceholderText(/分析 600519/), {
+    fireEvent.change(screen.getByRole('textbox', { name: '股票问题' }), {
       target: { value: '继续分析' },
     });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
@@ -942,7 +943,7 @@ describe('ChatPage', () => {
     );
 
     fireEvent.click(await screen.findByRole('checkbox', { name: '均线金叉' }));
-    fireEvent.change(screen.getByPlaceholderText(/分析 600519/), {
+    fireEvent.change(screen.getByRole('textbox', { name: '股票问题' }), {
       target: { value: '分析 600519' },
     });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
@@ -979,6 +980,7 @@ describe('ChatPage', () => {
         <ChatPage />
       </MemoryRouter>
     );
+    fireEvent.click(await screen.findByText('查看提问示例', { selector: 'summary' }));
     fireEvent.click(await screen.findByRole('button', { name: '用缠论分析茅台' }));
 
     expect(mockStartStream).not.toHaveBeenCalled();
@@ -1008,19 +1010,14 @@ describe('ChatPage', () => {
       </MemoryRouter>
     );
 
-    const mobileToggle = await screen.findByRole('button', { name: '展开策略选择' });
-    const skillPanel = screen.getByTestId('chat-skill-picker-panel');
-    expect(mobileToggle).toHaveAttribute('aria-expanded', 'false');
-    expect(skillPanel).toHaveClass('hidden');
-
-    fireEvent.click(mobileToggle);
-
-    expect(screen.getByRole('button', { name: '收起策略选择' })).toHaveAttribute('aria-expanded', 'true');
-    expect(skillPanel).not.toHaveClass('hidden');
-    expect(skillPanel).toHaveClass('flex');
+    const skillPanel = await screen.findByTestId('chat-skill-picker-panel');
+    const options = skillPanel.closest('details')!;
+    expect(options.open).toBe(false);
+    fireEvent.click(options.querySelector('summary')!);
+    expect(options.open).toBe(true);
 
     fireEvent.click(screen.getByRole('checkbox', { name: '均线金叉' }));
-    fireEvent.change(screen.getByPlaceholderText(/分析 600519/), {
+    fireEvent.change(screen.getByRole('textbox', { name: '股票问题' }), {
       target: { value: '分析 600519' },
     });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
@@ -1037,8 +1034,7 @@ describe('ChatPage', () => {
       );
     });
 
-    expect(screen.getByRole('button', { name: '展开策略选择' })).toHaveAttribute('aria-expanded', 'false');
-    expect(skillPanel).toHaveClass('hidden');
+    expect(options.open).toBe(false);
   });
 
   it('sends an explicit empty skills list when all concrete skills are cleared', async () => {
@@ -1051,7 +1047,7 @@ describe('ChatPage', () => {
     fireEvent.click(await screen.findByRole('checkbox', { name: '趋势分析' }));
     expect(screen.getByRole('checkbox', { name: '通用分析' })).toBeChecked();
 
-    fireEvent.change(screen.getByPlaceholderText(/分析 600519/), {
+    fireEvent.change(screen.getByRole('textbox', { name: '股票问题' }), {
       target: { value: '分析 AAPL' },
     });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
@@ -1153,7 +1149,7 @@ describe('ChatPage', () => {
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
 
     await waitFor(() => expect(mockStartStream).toHaveBeenCalledTimes(1));
-    expect(screen.getByPlaceholderText(/分析 600519/)).toHaveValue('用缠论分析茅台');
+    expect(screen.getByRole('textbox', { name: '股票问题' })).toHaveValue('用缠论分析茅台');
   });
 
   it('submits the A-share SMIC quick question with an unambiguous stock context', async () => {
@@ -1198,10 +1194,23 @@ describe('ChatPage', () => {
     });
   });
 
+  it('uses the chosen candidate ticker when a new question omits the ticker', async () => {
+    mockGetStatus.mockResolvedValueOnce({ backend: 'litellm', available: true, experimental: false, errorCode: null, message: null });
+    render(<MemoryRouter initialEntries={['/chat?stock=00700.HK&draft=stock']}><ChatPage /></MemoryRouter>);
+    await screen.findByText('本次提问', { exact: true });
+    expect(screen.getByText('00700.HK', { exact: true })).toBeInTheDocument();
+    const input = screen.getByRole('textbox', { name: '股票问题' });
+    expect(input).toHaveValue('');
+    fireEvent.change(input, { target: { value: '近期有哪些风险？' } });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() => expect(mockStartStream).toHaveBeenCalledWith(
+      expect.objectContaining({ message: '00700.HK · 近期有哪些风险？' }), expect.anything()));
+  });
+
   it('does not send a client-selected identity for a name-only question', async () => {
     mockGetStatus.mockResolvedValueOnce({ backend: 'litellm', available: true, experimental: false, errorCode: null, message: null });
     render(<MemoryRouter initialEntries={['/chat']}><ChatPage /></MemoryRouter>);
-    const input = await screen.findByPlaceholderText(/分析 600519/);
+    const input = await screen.findByRole('textbox', { name: '股票问题' });
     fireEvent.change(input, { target: { value: '分析茅台' } });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     await waitFor(() => expect(mockStartStream).toHaveBeenCalledWith(
@@ -1222,7 +1231,7 @@ describe('ChatPage', () => {
       </MemoryRouter>
     );
 
-    fireEvent.change(await screen.findByPlaceholderText(/分析 600519/), {
+    fireEvent.change(await screen.findByRole('textbox', { name: '股票问题' }), {
       target: { value: '分析阿里巴巴' },
     });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
@@ -1399,7 +1408,7 @@ describe('ChatPage', () => {
       expect(screen.queryByText('正在加载历史分析上下文；现在可直接发送追问。')).not.toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getByPlaceholderText(/分析 600519/), {
+    fireEvent.change(screen.getByRole('textbox', { name: '股票问题' }), {
       target: { value: '继续分析成交量' },
     });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
@@ -1416,7 +1425,7 @@ describe('ChatPage', () => {
       );
     });
 
-    fireEvent.change(screen.getByPlaceholderText(/分析 600519/), {
+    fireEvent.change(screen.getByRole('textbox', { name: '股票问题' }), {
       target: { value: '如果不考虑 TTM 呢' },
     });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
@@ -1519,7 +1528,7 @@ describe('ChatPage', () => {
     });
     expect(historyApi.getDetail).not.toHaveBeenCalled();
 
-    fireEvent.change(screen.getByPlaceholderText(/分析 600519/), {
+    fireEvent.change(screen.getByRole('textbox', { name: '股票问题' }), {
       target: { value: '继续看估值' },
     });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
@@ -1563,7 +1572,7 @@ describe('ChatPage', () => {
         stock_name: '贵州茅台', asset_type: 'stock' };
       mockStoreState.stateContract = 'authoritative';
       render(<MemoryRouter initialEntries={['/chat']}><ChatPage /></MemoryRouter>);
-      const input = await screen.findByPlaceholderText(/分析 600519/);
+      const input = await screen.findByRole('textbox', { name: '股票问题' });
       fireEvent.change(input, { target: { value: message } });
       fireEvent.click(screen.getByRole('button', { name: '发送' }));
       await waitFor(() => expect(mockStartStream).toHaveBeenCalledWith(
@@ -1580,7 +1589,7 @@ describe('ChatPage', () => {
     );
 
     expect(await screen.findByRole('heading', { name: '问股' })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/分析 600519/)).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: '股票问题' })).toHaveValue('');
     expect(historyApi.getDetail).not.toHaveBeenCalled();
   });
 
@@ -1802,7 +1811,7 @@ describe('ChatPage', () => {
       mockStoreState.stateContract = contract;
       mockStoreState.messages = [{ id: 'm-1', role: 'user', content: '分析 sh000016' }];
       render(<MemoryRouter initialEntries={['/chat']}><ChatPage /></MemoryRouter>);
-      const input = await screen.findByPlaceholderText(/分析 600519/);
+      const input = await screen.findByRole('textbox', { name: '股票问题' });
       expect(screen.getByLabelText('当前讨论对象')).toHaveTextContent('未确认');
       expect(screen.queryByText('加入自选')).not.toBeInTheDocument();
       fireEvent.change(input, { target: { value: '继续看支撑位' } });

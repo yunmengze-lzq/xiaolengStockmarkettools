@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Database, RefreshCw, Settings2, TriangleAlert } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { intelligenceApi, type IntelligenceSource } from '../api/intelligence';
-import { DataWorkflowCheck } from '../components/dashboard/DataWorkflowCheck';
 import { QuoteDataCheck } from '../components/dashboard/QuoteDataCheck';
 import { dataCapabilityApi } from '../api/dataCapability';
 import { AppPage, Badge, Button, Card, EmptyState, InlineAlert, Loading, PageHeader } from '../components/common';
@@ -42,6 +41,20 @@ function formatDatasetSources(dataset: DataCapabilityOverview['datasets'][number
     if (sources.length) return sources.join(' / ');
   }
   return dataset.source || '--';
+}
+
+function feedFailure(reason: string, zh: boolean): string {
+  if (!zh) return reason;
+  if (reason.includes('TLS')) return 'TLS 握手失败，检查网络或代理。';
+  if (reason.includes('timed out')) return '来源响应超时。';
+  if (reason.includes('network or DNS')) return '连不上来源，检查网络或 DNS。';
+  if (reason.includes('private or local')) return '来源地址未解析到公网，检查 DNS 或代理。';
+  if (reason.includes('HTTP 429')) return '来源限流，稍后再试。';
+  if (reason.includes('HTTP 403')) return '来源拒绝访问，可能受访问权限或地区限制。';
+  if (reason.includes('HTTP')) return reason.replace('Source returned', '来源返回');
+  if (/RSS|Atom|NewsNow/.test(reason)) return '来源返回的内容格式无效。';
+  if (reason.includes('upstream request failed')) return '上次只记录了通用错误，刷新可查看具体原因。';
+  return reason;
 }
 
 function SummaryTile({ label, value, note }: { label: string; value: number; note: string }) {
@@ -129,38 +142,53 @@ const DataCenterPage: React.FC = () => {
 
   return (
     <AppPage className="space-y-5">
-      <PageHeader title={zh ? '数据状态' : 'Data status'} description={zh ? '查一只股票的报价与日线，或查看资讯订阅最近是否抓取成功。' : 'Check quotes and daily bars, or review recent news fetches.'} />
+      <PageHeader title={zh ? '数据状态' : 'Data status'} />
 
-      <DataWorkflowCheck />
-      <QuoteDataCheck key={search} />
+      <div className="grid min-w-0 items-start gap-3 lg:grid-cols-2">
+      <QuoteDataCheck key={search} loading={loading} loadError={error} onRetry={() => void load()} availableProviders={
+        (overview?.providers ?? []).filter(provider => provider.configured && provider.enabled
+          && ('quote.realtime' in provider.datasetMarkets || 'kline.daily' in provider.datasetMarkets))
+      } />
 
-      <section id="news-check" className="scroll-mt-4"><Card title={zh ? '资讯源状态' : 'News source status'} variant="bordered" padding="md">
+      <section id="news-check" className="scroll-mt-4"><Card title={zh ? '资讯来源' : 'News sources'} variant="bordered" padding="sm">
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => void refreshNews()} disabled={sources.every(source => !source.enabled)} isLoading={refreshingNews}>{zh ? '抓取已启用的源' : 'Fetch enabled feeds'}</Button>
+          <Button variant="secondary" onClick={() => void refreshNews()} disabled={sources.every(source => !source.enabled)} isLoading={refreshingNews}>{zh ? '刷新资讯状态' : 'Fetch enabled feeds'}</Button>
           <Link className="inline-flex min-h-11 items-center px-2 text-sm text-primary underline" to="/settings?category=news">{zh ? '配置新闻订阅' : 'Configure feeds'}</Link>
           <Link className="inline-flex min-h-11 items-center px-2 text-sm text-secondary-text underline" to="/intelligence">{zh ? '阅读资讯' : 'Read news'}</Link>
         </div>
         {newsError && <p role="alert" className="mt-2 text-sm text-warning">{zh ? '资讯状态读取或刷新失败。' : 'Could not load or refresh news status.'} <button type="button" className="underline" onClick={() => void loadNews()}>{t('common.retry')}</button></p>}
         {!sources.length && !newsError && <p className="mt-3 text-sm text-secondary-text">{zh ? '没有已记录的订阅源。' : 'No feeds recorded.'}</p>}
-        {sources.length > 0 && <ul className="mt-3 divide-y divide-border">
-          {sources.map(source => <li key={source.id} className="py-2.5 text-sm">
-            <div className="flex flex-wrap items-start justify-between gap-1.5">
-              <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{source.name}</span>
-              <Badge variant={!source.enabled ? 'default' : source.lastStatus === 'failed' ? 'danger' : source.lastStatus === 'success' ? 'success' : 'warning'}>
-                {!source.enabled ? (zh ? '已停用' : 'Disabled') : source.lastStatus === 'failed' ? (zh ? '抓取失败' : 'Fetch failed') : source.lastStatus === 'success' ? (zh ? '请求成功' : 'Request succeeded') : (zh ? '尚未抓取' : 'Not fetched')}
-              </Badge>
-            </div>
-            <p className="mt-1 text-xs text-secondary-text">{source.market.toUpperCase()} · {zh ? '上次成功：' : 'Last success: '}{source.lastFetchedAt ? formatDateTime(source.lastFetchedAt) : '—'}</p>
-            {source.lastError && <p className="mt-1 break-words text-xs text-warning">{source.lastError}</p>}
-          </li>)}
+        {sources.length > 0 && <ul className="mt-2 divide-y divide-border">
+          {[...sources].sort((a, b) => Number(b.enabled) - Number(a.enabled) || Number(b.lastStatus === 'failed') - Number(a.lastStatus === 'failed')).map(source => {
+            const badge = !source.enabled
+              ? { tone: 'default', label: zh ? '已停用' : 'Disabled' } as const
+              : source.lastStatus === 'failed'
+                ? { tone: 'danger', label: zh ? '抓取失败' : 'Fetch failed' } as const
+                : source.lastStatus === 'success'
+                  ? { tone: 'success', label: zh ? '有消息' : 'Items received' } as const
+                  : { tone: 'warning', label: source.lastStatus === 'empty' ? (zh ? '返回为空' : 'No items') : (zh ? '尚未抓取' : 'Not fetched') } as const;
+            return <li key={source.id} className="py-3 text-sm">
+              <div className="flex items-start justify-between gap-2">
+                <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{source.name}</span>
+                <Badge className="shrink-0" variant={badge.tone}>{badge.label}</Badge>
+              </div>
+              <p className="mt-1 text-xs text-secondary-text">
+                {source.market.toUpperCase()} · {source.scopeType === 'symbol' && source.scopeValue
+                  ? (zh ? `个股 ${source.scopeValue}` : `Stock ${source.scopeValue}`)
+                  : (zh ? '市场订阅' : 'Market feed')}
+                {' · '}{zh ? '上次成功' : 'Last success'} {source.lastFetchedAt ? formatDateTime(source.lastFetchedAt) : '—'}
+              </p>
+              {source.enabled && source.lastError && <p className="mt-1 break-words text-xs text-warning">{feedFailure(source.lastError, zh)}</p>}
+            </li>;
+          })}
         </ul>}
-        <p className="mt-2 text-xs text-secondary-text">{zh ? '请求成功时，来源也可能没有返回新消息。' : 'A successful request can return no new items.'}</p>
       </Card></section>
+      </div>
 
       <details id="coverage-check" className="scroll-mt-4 space-y-4 rounded-xl border border-border bg-card p-3 sm:p-5" open={hash === "#coverage-check"}>
-      <summary className="min-h-10 cursor-pointer text-base font-semibold leading-10">{zh ? '数据覆盖、质量和备用来源' : 'Coverage, quality and fallback providers'}</summary>
+      <summary className="min-h-10 cursor-pointer py-2 text-base font-semibold">{zh ? '覆盖范围与备用来源' : 'Coverage and fallback providers'}{overview && <span className="ml-2 text-xs font-normal text-secondary-text">{zh ? `${summary.attention} 项待关注` : `${summary.attention} need attention`}</span>}</summary>
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto font-semibold">{zh ? '数据覆盖与备用来源' : 'Coverage and fallback providers'}</h2>
+        <span className="mr-auto" />
         <Link
           to="/settings?category=data_source"
           className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-transparent px-3 text-sm font-medium text-secondary-text transition-all hover:bg-hover hover:text-foreground"

@@ -6,9 +6,6 @@
 US snapshot provider for the screening L1 pipeline. Fetches a configurable
 equity universe and returns the standard snapshot DataFrame schema.
 
-HK is not supported yet: there is no HK universe source or ticker
-configuration path, so ``market="hk"`` is rejected at the pipeline level
-rather than silently screening the US pool.
 """
 
 import logging
@@ -16,6 +13,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import pandas as pd
 
+from data_provider.yahoo_chart import daily_chart
 from src.core.trading_calendar import MARKET_TIMEZONE
 
 logger = logging.getLogger(__name__)
@@ -64,6 +62,49 @@ def fetch_us_universe(source: str = "auto") -> list[str]:
         return list(_DEFAULT_US_UNIVERSE)
     else:
         raise ValueError(f"Unknown US universe source: {source}")
+
+
+def fetch_public_close_snapshot(market: str) -> pd.DataFrame:
+    """Read a bounded symbol pool from Yahoo daily bars, using native currencies."""
+    if market == "hk":
+        codes = ["00700", "00941", "00939", "00981", "01211", "01810",
+                 "02800", "03690", "03988", "09988"]
+    else:
+        configured = os.getenv("SCREENING_US_TICKERS", "").strip()
+        codes = fetch_us_universe("env") if configured else [*_DEFAULT_US_UNIVERSE, "SPY", "QQQ", "IWM"]
+        codes = list(dict.fromkeys(code.upper() for code in codes))[:100]
+
+    def read(code: str) -> dict | None:
+        symbol = f"{int(code):04d}.HK" if market == "hk" else code
+        try:
+            chart = daily_chart(symbol, {"range": "1mo"})
+            prices = chart["indicators"]["quote"][0]
+            closed = [(close, volume) for close, volume in zip(prices["close"], prices["volume"])
+                      if close is not None and close > 0 and volume is not None]
+            if len(closed) < 2 or closed[-1][1] <= 0:
+                return None
+            (prior, _), (close, volume) = closed[-2:]
+            meta = chart.get("meta", {})
+            return {
+                "code": f"{code}.HK" if market == "hk" else code,
+                "name": meta.get("shortName") or meta.get("longName") or code,
+                "price": close,
+                "change_pct": (close / prior - 1) * 100,
+                "amount": close * volume,
+            }
+        except Exception as exc:
+            logger.debug("Screening history unavailable for %s: %s", code, exc)
+            return None
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        rows = [row for row in pool.map(read, codes) if row]
+    if not rows:
+        raise RuntimeError(f"Yahoo Finance returned no usable {market.upper()} daily bars")
+    frame = pd.DataFrame(rows)
+    frame.attrs["snapshot_source"] = "yahoo_daily_pool"
+    if len(rows) < len(codes):
+        frame.attrs["source_errors"] = [f"Yahoo Finance: usable daily bars for {len(rows)} of {len(codes)} pool symbols"]
+    return frame
 
 
 def _fetch_sp500_tickers() -> list[str]:
@@ -217,15 +258,18 @@ def fetch_daily_history_yfinance(
     *,
     lookback_days: int = 120,
 ) -> pd.DataFrame:
-    """Fetch daily OHLCV history for a US ticker via yfinance.
+    """Fetch daily OHLCV history for a US or Hong Kong ticker via yfinance.
 
     Returns a DataFrame with columns: date, open, high, low, close, volume
     matching the schema expected by the daily enrichment logic.
     """
     import yfinance as yf
 
-    today = pd.Timestamp.now(tz=MARKET_TIMEZONE["us"]).normalize()
-    # yfinance excludes end; include today's US session regardless of host TZ.
+    market = "hk" if ticker.upper().endswith(".HK") else "us"
+    if market == "hk":
+        ticker = f"{int(ticker[:-3]):04d}.HK"
+    today = pd.Timestamp.now(tz=MARKET_TIMEZONE[market]).normalize()
+    # yfinance excludes end; include today's market session regardless of host TZ.
     end = today + pd.DateOffset(days=1)
     start = today - pd.Timedelta(days=max(lookback_days * 2, 180))
     hist = yf.download(

@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
-"""Tencent direct daily K-line fetcher for A-share fallback routing."""
+"""Tencent direct quotes and daily bars."""
 
 from __future__ import annotations
 
 import logging
 import os
+import re
 from datetime import datetime, timedelta
 from typing import Any, Optional
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import requests
@@ -16,7 +18,9 @@ try:
 except ImportError:  # pragma: no cover - dependency is present in supported installs
     xcals = None
 
-from .base import BaseFetcher, DataFetchError, STANDARD_COLUMNS, normalize_stock_code, is_bse_code
+from .base import BaseFetcher, DataFetchError, STANDARD_COLUMNS, normalize_stock_code, is_bse_code, _is_hk_market
+from .realtime_types import RealtimeSource, UnifiedRealtimeQuote, safe_float, safe_int
+from .us_index_mapping import get_us_index_yf_symbol, is_us_stock_code
 
 logger = logging.getLogger(__name__)
 
@@ -67,10 +71,49 @@ class TencentFetcher(BaseFetcher):
                 continue
         return data
 
+    def _quote_fields(self, symbol: str) -> list[str]:
+        response = requests.get(
+            f"{self._QUOTE_ENDPOINT}={symbol}",
+            headers={"Referer": "https://finance.qq.com", "User-Agent": "Mozilla/5.0"},
+            timeout=(3, 5),
+        )
+        response.raise_for_status()
+        key, _, raw = response.content.decode("gbk", errors="replace").strip().partition("=")
+        fields = raw.strip('";').split("~")
+        if key != f"v_{symbol}" or len(fields) < 35:
+            raise DataFetchError("Tencent returned no quote")
+        return fields
+
+    def get_realtime_quote(self, stock_code: str) -> Optional[UnifiedRealtimeQuote]:
+        symbol = _to_tencent_symbol(stock_code)
+        if not symbol.startswith(("us", "hk")):
+            return None
+        fields = self._quote_fields(symbol)
+        parts = fields[30].replace("/", "-")
+        timestamp = datetime.fromisoformat(parts).replace(
+            tzinfo=ZoneInfo("Asia/Hong_Kong" if symbol.startswith("hk") else "America/New_York")
+        )
+        return UnifiedRealtimeQuote(
+            code=stock_code, name=fields[1], source=RealtimeSource.TENCENT,
+            price=safe_float(fields[3]), pre_close=safe_float(fields[4]),
+            open_price=safe_float(fields[5]), volume=safe_int(fields[6]),
+            change_amount=safe_float(fields[31]), change_pct=safe_float(fields[32]),
+            high=safe_float(fields[33]), low=safe_float(fields[34]),
+            provider_timestamp=timestamp.isoformat(), quote_date=timestamp.date().isoformat(),
+        )
+
     def _fetch_raw_data(self, stock_code: str, start_date: str, end_date: str) -> pd.DataFrame:
         symbol = _to_tencent_symbol(stock_code)
         if not symbol:
             raise DataFetchError(f"TencentFetcher unsupported stock code: {stock_code}")
+
+        if symbol.startswith("us") and not symbol.startswith("us."):
+            # Use the exchange suffix from the quote. Guessing it returns empty
+            # history or isolated bars for some symbols.
+            quoted_symbol = self._quote_fields(symbol)[2].upper()
+            if not re.fullmatch(re.escape(symbol[2:]) + r"\.[A-Z]{1,3}", quoted_symbol):
+                raise DataFetchError("Tencent did not return a matching US history symbol")
+            symbol = f"us{quoted_symbol}"
 
         lookback = _estimate_lookback_days(start_date=start_date, end_date=end_date)
         explicit_start = _format_tencent_date(start_date)
@@ -95,7 +138,7 @@ class TencentFetcher(BaseFetcher):
 
         df = pd.DataFrame(rows)
         first_returned_date = _first_returned_date(df)
-        if first_returned_date and _is_capped_history_incomplete(
+        if symbol[:2] not in {"hk", "us"} and first_returned_date and _is_capped_history_incomplete(
             first_returned_date=first_returned_date,
             start_date=start_date,
             lookback=lookback,
@@ -164,6 +207,14 @@ class TencentFetcher(BaseFetcher):
 def _to_tencent_symbol(stock_code: str) -> str:
     raw_code = (stock_code or "").strip().upper()
     code = normalize_stock_code(stock_code)
+    if _is_hk_market(raw_code):
+        digits = raw_code.removeprefix("HK").removesuffix(".HK")
+        return f"hk{digits.zfill(5)}"
+    index, _ = get_us_index_yf_symbol(raw_code)
+    if index:
+        return {"^IXIC": "us.IXIC", "^GSPC": "us.INX", "^DJI": "us.DJI", "^NDX": "us.NDX"}.get(index, "")
+    if is_us_stock_code(raw_code):
+        return f"us{raw_code.replace('-', '.')}"
     if not code or not code.isdigit() or len(code) != 6:
         return ""
     if raw_code.startswith(("SH", "SS")) or raw_code.endswith((".SH", ".SS")):
@@ -278,7 +329,7 @@ def _lots_to_shares(volume: Any, symbol: str = "") -> Any:
         value = float(volume)
     except (TypeError, ValueError):
         return volume
-    return value if _is_star_market(symbol) else value * 100
+    return value if symbol.startswith(("hk", "us")) or _is_star_market(symbol) else value * 100
 
 
 def _extract_kline_rows(payload: dict[str, Any], *, symbol: str) -> list[dict[str, Any]]:

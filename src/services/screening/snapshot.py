@@ -78,7 +78,33 @@ def fetch_snapshot_with_fallback(
 ) -> pd.DataFrame:
     """Try live sources, optionally falling back to the last-good snapshot."""
     if market == "us":
+        if set(required_columns or []) <= {"name", "price", "change_pct", "amount"}:
+            from src.services.screening.snapshot_us import fetch_public_close_snapshot
+
+            return fetch_public_close_snapshot(market)
         return _fetch_us_snapshot_with_fallback(required_columns)
+    if market == "hk":
+        from src.services.screening.snapshot_us import fetch_public_close_snapshot
+
+        errors = []
+        for source in ("stock_hk_spot_em", "stock_hk_spot"):
+            try:
+                df = _call_snapshot_wrapper(lambda: _fetch_hk_spot(source), source=source)
+                if df.empty:
+                    raise ValueError("No usable Hong Kong quotes")
+                missing = _missing_required_columns(df, required_columns or [])
+                if missing:
+                    raise ValueError(f"Missing required columns {','.join(missing)}")
+                df.attrs.update(snapshot_source=source, source_errors=errors)
+                return df
+            except Exception as exc:
+                errors.append(f"{source}: {exc}")
+        df = fetch_public_close_snapshot(market)
+        missing = _missing_required_columns(df, required_columns or [])
+        if missing:
+            raise RuntimeError(f"Hong Kong snapshot missing required columns: {','.join(missing)}")
+        df.attrs["source_errors"] = [*errors, *df.attrs.get("source_errors", [])]
+        return df
 
     errors = []
     required = required_columns or []
@@ -138,6 +164,24 @@ def fetch_snapshot_with_fallback(
         return cached
 
     raise RuntimeError(f"All snapshot sources failed: {'; '.join(errors)}")
+
+
+def _fetch_hk_spot(source: str) -> pd.DataFrame:
+    import akshare as ak
+
+    fields = {
+        "代码": "code", "名称": "name", "最新价": "price", "涨跌幅": "change_pct",
+        "成交额": "amount", "市盈率": "pe_ratio", "市净率": "pb_ratio",
+        "总市值": "total_mv", "流通市值": "circ_mv", "量比": "volume_ratio", "换手率": "turnover_rate",
+    }
+    frame = getattr(ak, source)().rename(columns=fields)
+    frame = frame.loc[:, [field for field in fields.values() if field in frame]].copy()
+    codes = frame["code"].astype(str).str.strip()
+    frame = frame.loc[codes.str.fullmatch(r"[0-9]{1,5}")].copy()
+    frame["code"] = codes.loc[frame.index].str.zfill(5).add(".HK")
+    for column in frame.columns.difference(["code", "name"]):
+        frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    return frame.loc[(frame["price"] > 0) & (frame["amount"] > 0)].drop_duplicates("code")
 
 
 def _fetch_us_snapshot_with_fallback(

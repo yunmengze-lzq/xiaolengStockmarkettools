@@ -149,6 +149,10 @@ class IntelligenceRepository:
             session.commit()
         return saved
 
+    def get_item(self, item_id: int) -> Optional[IntelligenceItem]:
+        with self.db.get_session() as session:
+            return session.get(IntelligenceItem, item_id)
+
     def list_items(
         self,
         *,

@@ -15,7 +15,7 @@ export const ReportMarkdownBody: React.FC<ReportMarkdownBodyProps> = ({
 }) => (
   <div
     data-testid={testId}
-    className={`home-markdown-prose prose prose-invert prose-sm max-w-none
+    className={`home-markdown-prose min-w-0 prose prose-invert prose-sm max-w-none
       prose-headings:text-foreground prose-headings:font-semibold prose-headings:mt-4 prose-headings:mb-2
       prose-h1:text-xl
       prose-h2:text-lg
@@ -33,7 +33,11 @@ export const ReportMarkdownBody: React.FC<ReportMarkdownBodyProps> = ({
       ${className}
     `}
   >
-    <Markdown remarkPlugins={[remarkGfm]}>
+    <Markdown remarkPlugins={[remarkGfm]} components={{
+      table: ({ children }) => <div className="max-w-full overflow-x-auto overscroll-x-contain">
+        <table className="min-w-[30rem]">{children}</table>
+      </div>,
+    }}>
       {content}
     </Markdown>
   </div>

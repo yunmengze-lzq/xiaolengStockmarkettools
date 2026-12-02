@@ -84,6 +84,12 @@ NEWS_INTEL_AUTO_FETCH_ENABLED=true
 
 > 说明：该开关只有在实际执行进程环境变量中可见时才会生效。仓库默认随带的 `00-daily-analysis.yml` 为 `env` 采用 allowlist 映射策略，未显式列入映射时，即便在仓库 Variables/Secrets 中设置同名变量也不会注入运行环境，因此默认 workflow 中不会自动接收该开关。若要在仓库自带每日分析任务里开启该能力，请在 workflow 中显式添加该变量透传，或改为本地/Docker 直接配置环境变量运行。
 
+## 订阅和个股如何关联
+
+「新闻订阅」里的「关联股票」可为公司专用 RSS/Atom 指定股票代码，如 NVIDIA Newsroom 绑定 NVDA。市场快讯把该字段留空。个股分析优先使用有发布时间的近期个股订阅，再按股票代码、公司名和英文别名从同市场及全球近期消息中筛选直接相关条目。大盘复盘仍使用市场级背景。资讯状态显示的是订阅抓取情况，报告内的新闻状态显示该次分析实际使用情况。
+
+SEC Press Releases 和 HKEX Market News 是监管或交易所新闻稿。上市公司公告与财报应另查 SEC EDGAR、披露易、巨潮资讯或对应交易所。Reuters 的 Google News 入口是标题索引，财联社和金十的 NewsNow 入口是第三方聚合。各来源可先试读，再启用需要的订阅。
+
 ## NewsNow 默认源
 
 NewsNow 不是 RSS，而是一个聚合热点平台。DSA 直接按 HTTP API 读取它的 JSON 返回，不需要 MCP：
@@ -106,7 +112,7 @@ GET {NEWSNOW_BASE_URL}/api/s?id=cls-hot
 
 首版基线之上，分析链路会 best-effort 读取本地资讯池：
 
-- 个股传统分析会优先读取 `symbol=<股票代码>` 的资讯，并补充同市场 `market` 级资讯；内容追加到既有 `news_context`，随 AnalysisContextPack 摘要和历史 `news_content` 保存。
+- 个股传统分析会优先读取 `symbol=<股票代码>` 的资讯，并从同市场及全球订阅中补充近期命中公司代码或公司名的资讯；内容追加到既有 `news_context`，随 AnalysisContextPack 摘要和历史 `news_content` 保存。
 - Agent 分析同样通过 `news_context` 注入本地资讯证据，避免 Agent 必须重新搜索才能看到已沉淀新闻。
 - 大盘复盘会把同市场 `market` 级资讯合并到市场新闻列表，Prompt、结构化 payload 和报告 news 字段都能看到来源链接。
 - 如果 `NEWS_INTEL_AUTO_FETCH_ENABLED=true`，上述入口会先 fail-open 自动刷新本地资讯池；刷新失败不会阻塞分析。
@@ -125,3 +131,7 @@ GET {NEWSNOW_BASE_URL}/api/s?id=cls-hot
 - Refs: `#1707`
 - 兼容性结论：本次仅新增本地资讯消费链路，不改模型名/provider/base URL/默认模型策略/回退策略/保存前清理逻辑/运行时配置迁移。`news_context` 与 `market_review_payload` 的扩展为 best-effort 追加，不影响既有契约与兼容性边界。
 - 回滚方案：最小回滚路径为 `revert this PR`；如仅需降级接入，可在运行时停用并清理本地资讯源（`sources` 与 `intelligence_items`）。
+
+## 独立新闻翻译
+
+中文界面中的外文新闻可以按需翻译，仍可切回原文。默认通过 [MyMemory](https://mymemory.translated.net/doc/spec.php) 发送公开标题，使用其[匿名额度](https://mymemory.translated.net/doc/usagelimits.php)，摘要保留原文。要同时翻译标题和摘要，可展开「接入与配置 → 新闻订阅 → 新闻翻译」填写，或在服务端设置 `NEWS_TRANSLATOR_AZURE_KEY`；区域型资源还须设置 `NEWS_TRANSLATOR_AZURE_REGION`，使用 [Azure Translator](https://learn.microsoft.com/azure/ai-services/translator/text-translation/reference/v3/translate)。限额或服务不可达时保留原文，不调用配置的分析模型兜底。

@@ -3,7 +3,7 @@ import { PositionImporter } from '../components/dashboard/PositionImporter';
 import AnalyticFigure from '../components/common/AnalyticFigure';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, BriefcaseBusiness, Layers3, ListOrdered, Plus, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, BellPlus, BriefcaseBusiness, ChevronDown, FileUp, Layers3, ListOrdered, Plus, RefreshCw, Save, Settings2, ShieldCheck, Sparkles, Trash2, Wallet } from 'lucide-react';
 import { Pie, PieChart, ResponsiveContainer, Tooltip, Legend, Cell } from 'recharts';
 import { decisionSignalsApi } from '../api/decisionSignals';
 import { portfolioApi } from '../api/portfolio';
@@ -1449,8 +1449,8 @@ const PortfolioPage: React.FC = () => {
     <div className="portfolio-page min-h-full space-y-3 px-0.5 py-1 pb-5 sm:space-y-4 sm:p-4 md:p-6">
       <section className="rounded-xl border border-border bg-card p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-xl font-semibold text-foreground sm:text-2xl">{zh ? '账户与持仓' : 'Accounts & holdings'}</h1>
-          {section === 'positions' && <button type="button" className="btn-primary inline-flex min-h-11 items-center gap-1.5" onClick={() => setPositionImportOpen(true)}><Plus className="h-4 w-4" aria-hidden="true" />{zh ? '补录已有持仓' : 'Add existing holdings'}</button>}
+          <h1 className="flex items-center gap-2 text-xl font-semibold text-foreground sm:text-2xl"><Wallet className="size-5 text-primary" aria-hidden="true" />{zh ? '账户与持仓' : 'Accounts & holdings'}</h1>
+          {section === 'positions' && <button type="button" className="btn-primary inline-flex min-h-11 items-center gap-1.5" onClick={() => setPositionImportOpen(true)}><span className="action-icon"><Plus className="size-4" aria-hidden="true" /></span>{zh ? '补录已有持仓' : 'Add existing holdings'}</button>}
         </div>
         {hasAccounts && <div className="mt-3 flex flex-wrap items-end gap-2">
           <label className="min-w-0 flex-1 text-xs text-secondary-text">{text.accountView}
@@ -1459,18 +1459,18 @@ const PortfolioPage: React.FC = () => {
               {accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
             </select>
           </label>
-          <button type="button" onClick={() => void handleRefresh()} disabled={isLoading || fxRefreshing} className="btn-secondary min-h-11">{isLoading ? text.refreshing : text.refreshData}</button>
+          <button type="button" onClick={() => void handleRefresh()} disabled={isLoading || fxRefreshing} className="btn-secondary min-h-11 text-xs"><RefreshCw className={`size-4 text-primary ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />{isLoading ? text.refreshing : text.refreshData}</button>
         </div>}
-        {hasAccounts && <details className="mt-2 border-t border-border">
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-secondary-text">{language === 'zh' ? '账户管理与成本设置' : 'Accounts and cost settings'}</summary>
+        {hasAccounts && <details className="group mt-2 border-t border-border">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium text-secondary-text"><Settings2 className="size-4 text-primary" aria-hidden="true" /><span className="flex-1">{zh ? '账户与成本设置' : 'Accounts and costs'}</span><ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" /></summary>
           <div className="flex flex-wrap items-end gap-2 pb-1">
             <label className="min-w-0 flex-1 text-xs text-secondary-text">{text.costMethod}
               <select value={costMethod} onChange={e => setCostMethod(e.target.value as PortfolioCostMethod)} className={PORTFOLIO_SELECT_CLASS}>
                 <option value="fifo">{text.fifo}</option><option value="avg">{text.avg}</option>
               </select>
             </label>
-            <button type="button" className="btn-secondary min-h-11" onClick={() => { setShowCreateAccount(!showCreateAccount); setAccountCreateError(null); setAccountCreateSuccess(null); }}>{showCreateAccount ? text.collapseCreate : text.createAccount}</button>
-            <button type="button" onClick={openAccountDeleteDialog} disabled={!canDeleteSelectedAccount} className="btn-secondary min-h-11 text-danger">{accountDeleteLoading ? text.deletingAccount : text.deleteAccount}</button>
+            <button type="button" className="btn-secondary min-h-11 text-xs" onClick={() => { setShowCreateAccount(!showCreateAccount); setAccountCreateError(null); setAccountCreateSuccess(null); }}><Plus className="size-4 text-primary" aria-hidden="true" />{showCreateAccount ? text.collapseCreate : text.createAccount}</button>
+            <button type="button" onClick={openAccountDeleteDialog} disabled={!canDeleteSelectedAccount} className="btn-secondary min-h-11 text-xs text-danger"><Trash2 className="size-4 text-danger" aria-hidden="true" />{accountDeleteLoading ? text.deletingAccount : text.deleteAccount}</button>
           </div>
         </details>}
       </section>
@@ -1656,8 +1656,8 @@ const PortfolioPage: React.FC = () => {
                     <PortfolioSignalSummary item={signalByPositionKey.get(key)} loading={portfolioSignalsLoading} />
                   </details>
                   <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" className="btn-secondary min-h-11 text-xs" disabled={analyzing} onClick={() => void handleAnalyzePosition(row)}>{analyzing ? text.submitting : text.analyze}</button>
-                    <Link to={`/portfolio?view=alerts&symbol=${encodeURIComponent(row.symbol)}`} className="btn-secondary min-h-11 text-xs">{language === 'zh' ? '设告警' : 'Add alert'}</Link>
+                    <button type="button" className="btn-secondary min-h-11 text-xs" disabled={analyzing} onClick={() => void handleAnalyzePosition(row)}><Sparkles className="size-4 text-primary" aria-hidden="true" />{analyzing ? text.submitting : text.analyze}</button>
+                    <Link to={`/portfolio?view=alerts&symbol=${encodeURIComponent(row.symbol)}`} className="btn-secondary min-h-11 text-xs"><BellPlus className="size-4 text-primary" aria-hidden="true" />{zh ? '设告警' : 'Add alert'}</Link>
                   </div>
                 </li>;
               })}
@@ -1728,9 +1728,9 @@ const PortfolioPage: React.FC = () => {
                           disabled={analyzing}
                           className="btn-secondary px-2 py-1 text-xs disabled:cursor-wait disabled:opacity-60"
                         >
-                          {analyzing ? text.submitting : text.analyze}
+                          <Sparkles className="size-4 text-primary" aria-hidden="true" />{analyzing ? text.submitting : text.analyze}
                         </button>
-                        <Link to={`/portfolio?view=alerts&symbol=${encodeURIComponent(row.symbol)}`} className="ml-2 inline-flex min-h-10 items-center whitespace-nowrap text-xs text-primary underline">{language === 'zh' ? '设告警' : 'Add alert'}</Link>
+                        <Link to={`/portfolio?view=alerts&symbol=${encodeURIComponent(row.symbol)}`} className="ml-2 inline-flex min-h-10 items-center gap-1 whitespace-nowrap text-xs text-primary underline"><BellPlus className="size-4" aria-hidden="true" />{language === 'zh' ? '设告警' : 'Add alert'}</Link>
                       </td>
                     </tr>
                     );
@@ -1931,7 +1931,7 @@ const PortfolioPage: React.FC = () => {
           <p className="mt-1 text-sm text-secondary-text">{zh ? '登记已经发生的交易或资金变动。已有仓位的股数和成本，请到「当前持仓」补录。' : 'Record completed trades or cash movements. Add opening quantities and costs under Current holdings.'}</p>
           {!writableAccountId && <p className="mt-1 text-sm text-warning">{zh ? '要登记或导入，请在上方选择一个账户。' : 'Select one account above before recording or importing.'}</p>}
           <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
-            {([[ 'trade', zh ? '登记买卖' : 'Record trade'], ['csv', zh ? '导入券商 CSV' : 'Import broker CSV'], ['cash', zh ? '登记出入金' : 'Record cash flow'], ['corporate', zh ? '分红与拆并股' : 'Dividends & splits']] as const).map(([id, label]) => <button type="button" key={id} aria-expanded={id === ledgerEntry} onClick={() => setLedgerEntry(id === ledgerEntry ? null : id)} className={`min-h-11 rounded-lg border px-2 text-sm ${id === ledgerEntry ? 'border-primary bg-hover font-semibold text-primary' : 'border-border hover:bg-hover'}`}>{label}</button>)}
+            {([[ 'trade', zh ? '登记买卖' : 'Record trade', ListOrdered], ['csv', zh ? '导入券商 CSV' : 'Import broker CSV', FileUp], ['cash', zh ? '登记出入金' : 'Record cash flow', Wallet], ['corporate', zh ? '分红与拆并股' : 'Dividends & splits', Layers3]] as const).map(([id, label, Icon]) => <button type="button" key={id} aria-expanded={id === ledgerEntry} onClick={() => setLedgerEntry(id === ledgerEntry ? null : id)} className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2 text-sm ${id === ledgerEntry ? 'border-primary bg-hover font-semibold text-primary' : 'border-border hover:bg-hover'}`}><Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />{label}</button>)}
           </div>
         </section>
         {ledgerEntry === 'trade' && <Card padding="md">
@@ -1961,7 +1961,7 @@ const PortfolioPage: React.FC = () => {
                 onChange={(e) => setTradeForm((prev) => ({ ...prev, tax: e.target.value }))} />
             </div>
             <p className="text-xs text-secondary">手续费和税费可留空，系统将按 0 处理。</p>
-            <button type="submit" className="btn-secondary w-full" disabled={!writableAccountId}>{zh ? '保存交易记录' : 'Save trade record'}</button>
+            <button type="submit" className="btn-secondary w-full" disabled={!writableAccountId}><Save className="size-4 text-primary" aria-hidden="true" />{zh ? '保存交易记录' : 'Save trade record'}</button>
             {recentBuySymbol && <p role="status" className="text-sm text-secondary-text">{recentBuySymbol} {language === 'zh' ? '已登记。' : 'recorded.'} <Link className="inline-flex min-h-11 items-center text-primary underline" to={`/portfolio?view=alerts&symbol=${encodeURIComponent(recentBuySymbol)}`}>{language === 'zh' ? '为这笔持仓添加告警' : 'Set an alert for this position'}</Link></p>}
           </form>
         </Card>}

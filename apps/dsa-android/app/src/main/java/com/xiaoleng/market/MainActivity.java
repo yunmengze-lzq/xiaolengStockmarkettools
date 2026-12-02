@@ -4,11 +4,17 @@ import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
-import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.Window;
+import android.view.WindowInsetsController;
+import android.view.animation.DecelerateInterpolator;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -33,6 +39,8 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.UUID;
 import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONException;
 
 public class MainActivity extends Activity {
     private static final String DEMO_ORIGIN = "https://appassets.androidplatform.net";
@@ -48,8 +56,8 @@ public class MainActivity extends Activity {
         showLauncher(true);
     }
 
-    private static final int LAUNCH_BG = 0xff161310;
-    private static final int LAUNCH_GOLD = 0xffe5bc79;
+    private static final int LAUNCH_BG = 0xff111418;
+    private static final int LAUNCH_ACCENT = 0xffdcba6f;
     private ObjectAnimator brandMotion;
 
     private int dp(int value) {
@@ -83,18 +91,16 @@ public class MainActivity extends Activity {
         brand.setBackground(shape);
         brand.setClipToOutline(true);
         panel.addView(brand, new LinearLayout.LayoutParams(dp(92), dp(92)));
-        TextView title = launchText("小冷交易终端", 24, 0xfff5ebdf);
+        TextView title = launchText("小冷行情", 24, 0xffeeeae0);
         title.setPadding(0, dp(18), 0, dp(8));
         panel.addView(title);
-        TextView status = launchText(stage, 14, LAUNCH_GOLD);
+        TextView status = launchText(stage, 14, LAUNCH_ACCENT);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         panel.addView(status);
         if (ValueAnimator.areAnimatorsEnabled()) {
-            brandMotion = ObjectAnimator.ofFloat(brand, View.TRANSLATION_Y, 0, -dp(5));
-            brandMotion.setDuration(1000);
-            brandMotion.setInterpolator(new AccelerateDecelerateInterpolator());
-            brandMotion.setRepeatCount(ValueAnimator.INFINITE);
-            brandMotion.setRepeatMode(ValueAnimator.REVERSE);
+            brandMotion = ObjectAnimator.ofFloat(brand, View.ALPHA, 0.55f, 1f);
+            brandMotion.setDuration(180);
+            brandMotion.setInterpolator(new DecelerateInterpolator());
             brandMotion.start();
         }
         return status;
@@ -116,7 +122,7 @@ public class MainActivity extends Activity {
         LinearLayout layout = startupPanel();
         TextView status = addBrand(layout, "正在准备工作台…");
         ProgressBar progress = new ProgressBar(this);
-        progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(LAUNCH_GOLD));
+        progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(LAUNCH_ACCENT));
         LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(dp(25), dp(25));
         progressParams.topMargin = dp(16);
         layout.addView(progress, progressParams);
@@ -130,6 +136,7 @@ public class MainActivity extends Activity {
         layout.addView(demo);
         local.setOnClickListener(v -> startLocal(local, status, demo, progress));
         setContentView(layout);
+        applySystemBarTheme(LAUNCH_BG, false);
         layout.requestApplyInsets();
         if (autoStart) startLocal(local, status, demo, progress);
         else {
@@ -254,6 +261,50 @@ public class MainActivity extends Activity {
             && (a.getPort() == -1 ? 443 : a.getPort()) == (b.getPort() == -1 ? 443 : b.getPort());
     }
 
+    private void applySystemBarTheme(int background, boolean light) {
+        Window window = getWindow();
+        window.setBackgroundDrawable(new ColorDrawable(background));
+        window.setStatusBarColor(background);
+        window.setNavigationBarColor(background);
+        WindowInsetsController controller = window.getDecorView().getWindowInsetsController();
+        int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        if (controller != null) controller.setSystemBarsAppearance(light ? mask : 0, mask);
+    }
+
+    private void syncSystemBarTheme(WebView view) {
+        if (page != view || localUrl == null || isDestroyed()) return;
+        String url = view.getUrl();
+        if (url == null || !url.startsWith(localUrl)) return;
+
+        view.evaluateJavascript(
+            "(() => { const root = getComputedStyle(document.documentElement);"
+                + "const rgb = getComputedStyle(document.body).backgroundColor.match(/^rgb[(]([0-9]+), *([0-9]+), *([0-9]+)[)]$/);"
+                + "return rgb && [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), root.colorScheme === 'light']; })()",
+            result -> {
+                if (page != view || isDestroyed() || "null".equals(result)) return;
+                try {
+                    JSONArray values = new JSONArray(result);
+                    int background = Color.rgb(values.getInt(0), values.getInt(1), values.getInt(2));
+                    applySystemBarTheme(background, values.getBoolean(3));
+                } catch (JSONException ignored) {
+                    // A stylesheet may still be loading.
+                }
+            });
+    }
+
+    private void syncSystemBarThemeAfterSelection(WebView view) {
+        String url = view.getUrl();
+        if (localUrl != null && url != null && url.startsWith(localUrl + "appearance")) {
+            view.postDelayed(() -> syncSystemBarTheme(view), 120);
+        }
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && page != null) syncSystemBarTheme(page);
+    }
+
     private void open(Uri address, boolean demo) {
         LinearLayout layout = column();
         if (demo) {
@@ -295,7 +346,17 @@ public class MainActivity extends Activity {
             stage.setText("工作台载入失败，请返回重试。");
         };
         page = new WebView(this);
-        if (!demo) page.setBackgroundColor(LAUNCH_BG);
+        if (!demo) {
+            page.setBackgroundColor(LAUNCH_BG);
+            page.setOnTouchListener((view, event) -> {
+                if (event.getActionMasked() == MotionEvent.ACTION_UP) syncSystemBarThemeAfterSelection((WebView) view);
+                return false;
+            });
+            page.setOnKeyListener((view, keyCode, event) -> {
+                if (event.getAction() == KeyEvent.ACTION_UP) syncSystemBarThemeAfterSelection((WebView) view);
+                return false;
+            });
+        }
         page.getSettings().setJavaScriptEnabled(true);
         page.getSettings().setDomStorageEnabled(true);
         page.getSettings().setAllowFileAccess(false);
@@ -365,6 +426,10 @@ public class MainActivity extends Activity {
                     waiting.setVisibility(View.GONE);
                     stopBrandMotion();
                 }
+            }
+
+            @Override public void onPageFinished(WebView view, String url) {
+                if (!demo) syncSystemBarTheme(view);
             }
 
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError failure) {

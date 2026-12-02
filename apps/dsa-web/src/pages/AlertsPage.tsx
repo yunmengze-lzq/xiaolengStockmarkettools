@@ -4,7 +4,7 @@ import { chartCounts } from '../utils/chartCounts';
 import AnalyticFigure from '../components/common/AnalyticFigure';
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BellRing } from 'lucide-react';
+import { BellRing, BookOpen, ChevronDown, History, Settings2 } from 'lucide-react';
 import { alertsApi } from '../api/alerts';
 import type { ParsedApiError } from '../api/error';
 import { getParsedApiError } from '../api/error';
@@ -16,7 +16,7 @@ import {
   type AlertTypeFilter,
 } from '../components/alerts/AlertRuleList';
 import { AlertTriggerHistory } from '../components/alerts/AlertTriggerHistory';
-import { ApiErrorAlert, AppPage, Card, EmptyState, InlineAlert, Loading, PageHeader } from '../components/common';
+import { ApiErrorAlert, AppPage, Card, EmptyState, InlineAlert, Loading } from '../components/common';
 import type {
   AlertNotificationItem,
   AlertRuleCreateRequest,
@@ -269,16 +269,14 @@ const AlertsPage: React.FC = () => {
 
   return (
     <AppPage className="space-y-5">
-      <PageHeader
-        eyebrow="Alert Center"
-        title="告警中心"
-        description="管理事件告警、日线技术指标、自选股、持仓/账户联动和大盘红绿灯规则，执行一次性测试，并查看后台评估任务记录的触发历史。"
-      />
-
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 text-sm text-secondary-text">
-        <p>推送流程：先配置并测试通知渠道，再创建告警规则。保存后可先试跑；自动推送需要启用事件监控和通知渠道，手机关闭应用进程后不会继续轮询。</p>
-        <div className="flex flex-wrap gap-3"><a href="/settings?category=notification" className="font-medium text-[hsl(var(--primary))] underline underline-offset-4">通知设置</a><a href="/guide" className="font-medium text-[hsl(var(--primary))] underline underline-offset-4">完整指引</a></div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="flex items-center gap-2 text-xl font-semibold"><BellRing className="size-5 text-primary" aria-hidden="true" />告警规则</h1>
+        <a href="/settings?category=notification" className="btn-secondary text-xs"><Settings2 className="size-4 text-primary" aria-hidden="true" />通知设置</a>
       </div>
+      <details className="group rounded-xl border border-border bg-card px-3">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium"><BookOpen className="size-4 text-primary" aria-hidden="true" /><span className="flex-1">推送如何开启</span><ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" /></summary>
+        <p className="pb-3 text-sm leading-6 text-secondary-text">先配置并测试通知渠道，再保存和试跑告警。自动推送须开启事件监控；关闭手机应用进程后将停止轮询。</p>
+      </details>
 
       {createError ? <ApiErrorAlert error={createError} onDismiss={() => setCreateError(null)} /> : null}
       {createSuccess ? (
@@ -338,6 +336,9 @@ const AlertsPage: React.FC = () => {
         </div>
       </div>
 
+      <details className="group min-w-0 rounded-xl border border-border bg-card px-3">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium"><History className="size-4 text-primary" aria-hidden="true" /><span className="flex-1">触发与推送历史</span><ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" /></summary>
+        <div className="min-w-0 space-y-3 pb-3">
       {triggersError ? <ApiErrorAlert error={triggersError} onDismiss={() => setTriggersError(null)} /> : null}
       <div className="grid gap-x-4 lg:grid-cols-2">
         <AnalyticFigure title="规则评估结果" unit="记录数" scope="按当前加载的触发记录统计。出现异常时，从历史明细核对观测值、阈值与行情时间。" rows={chartCounts(triggers.map(row => row.status))} />
@@ -384,6 +385,8 @@ const AlertsPage: React.FC = () => {
           </div>
         ) : null}
       </Card>
+        </div>
+      </details>
     </AppPage>
   );
 };

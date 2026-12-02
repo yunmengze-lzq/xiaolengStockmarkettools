@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react';
 /**
  * StockAutocomplete Component
  *
@@ -296,7 +297,8 @@ function StockAutocompleteInner({
       />
 
       {submitOnButton && <button type="button" onMouseDown={event => event.preventDefault()} onClick={submit}
-        className="absolute right-1 top-0.5 min-h-10 rounded-md px-2 text-xs font-medium text-primary hover:bg-hover" disabled={!value.trim()}>
+        className="absolute right-1 top-1 flex min-h-10 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary hover:bg-hover disabled:text-muted-text" disabled={!value.trim()}>
+        <Search className="size-3.5" aria-hidden="true" />
         {deferIndex ? (ariaLabel === '搜索标的' ? '查找' : 'Find') : 'Search'}
       </button>}
       {/* Loading indicator */}

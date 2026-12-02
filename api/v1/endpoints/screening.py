@@ -31,7 +31,7 @@ class ScreeningScreenRequest(BaseModel):
 
 
 class ScreeningCheckRequest(BaseModel):
-    market: Literal["cn", "us"] = "cn"
+    market: Literal["cn", "hk", "us"] = "cn"
     strategy: str = Field("dual_low", min_length=1, max_length=64)
     snapshot: Dict[str, Any] = Field(description="One supplied row; no live data is fetched")
 
@@ -58,7 +58,7 @@ class ScreeningConditionCheck(BaseModel):
 class ScreeningCheckResponse(BaseModel):
     strategy: str
     strategy_version: str
-    market: Literal["cn", "us"]
+    market: Literal["cn", "hk", "us"]
     provenance: Literal["supplied_snapshot"] = "supplied_snapshot"
     passed: bool
     checks: List[ScreeningConditionCheck]
@@ -143,6 +143,37 @@ def screening_hotspots(
         refresh=refresh_value,
         include_details=include_details_value,
     )
+
+
+@router.get("/theme-performance")
+def screening_theme_performance(market: Literal["hk", "us"], refresh: bool = False, cache_only: bool = False) -> Dict[str, Any]:
+    from src.services.screening.theme_performance import market_theme_performance
+
+    return market_theme_performance(market, refresh=refresh, cache_only=cache_only)
+
+
+@router.get("/theme-performance/{symbol}")
+def screening_theme_constituents(
+    symbol: str, market: Literal["hk", "us"], refresh: bool = False, all_holdings: bool = False, cache_only: bool = False,
+) -> Dict[str, Any]:
+    from src.services.screening.theme_constituents import theme_constituents
+
+    try:
+        return theme_constituents(market, symbol.upper(), refresh=refresh, all_holdings=all_holdings, cache_only=cache_only)
+    except KeyError as exc:
+        raise api_error(404, "screening_theme_not_found", "该市场没有这个板块。") from exc
+
+
+@router.get("/theme-performance/{symbol}/news")
+def screening_theme_news(symbol: str, market: Literal["hk", "us"]) -> Dict[str, Any]:
+    from src.services.screening.theme_performance import _THEME_FUNDS
+    from src.services.screening_service import search_hotspot_news
+
+    for ticker, _, name in _THEME_FUNDS[market][1]:
+        if ticker == symbol.upper():
+            news = search_hotspot_news(name, market=market)
+            return {"status": news.status, "routes": news.routes}
+    raise api_error(404, "screening_theme_not_found", "该市场没有这个板块。")
 
 
 @router.get("/hotspots/{topic:path}")

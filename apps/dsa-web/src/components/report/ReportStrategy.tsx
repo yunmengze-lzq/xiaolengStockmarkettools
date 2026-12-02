@@ -20,10 +20,10 @@ const StrategyItem: React.FC<StrategyItemProps> = ({
   value,
   tone,
 }) => (
-  <div className="home-subpanel home-strategy-card p-3" style={{ ['--home-strategy-tone' as string]: `var(${tone})` }}>
-    <div className="flex flex-col">
+  <div className="home-subpanel home-strategy-card min-w-0 px-2.5 py-2 sm:p-3" style={{ ['--home-strategy-tone' as string]: `var(${tone})` }}>
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 sm:flex-col">
       <span className="home-strategy-label mb-0.5 text-xs">{label}</span>
-      <span className="home-strategy-value text-lg font-bold font-mono" style={!value ? { color: 'var(--text-muted-text)' } : undefined}>
+      <span className="home-strategy-value min-w-0 max-w-full font-semibold tabular-nums [overflow-wrap:anywhere] sm:text-lg" style={!value ? { color: 'var(--text-muted-text)' } : undefined}>
         {value || '—'}
       </span>
     </div>
@@ -69,13 +69,13 @@ export const ReportStrategy: React.FC<ReportStrategyProps> = ({ strategy, langua
   ];
 
   return (
-    <Card variant="bordered" padding="md" className="home-panel-card">
+    <Card variant="bordered" padding="sm" className="home-panel-card min-w-0">
       <DashboardPanelHeader
         eyebrow={text.strategyPoints}
         title={text.sniperLevels}
         className="mb-3"
       />
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
         {strategyItems.map((item) => (
           <StrategyItem key={item.label} {...item} />
         ))}

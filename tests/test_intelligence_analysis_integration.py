@@ -75,6 +75,29 @@ class PersistedIntelligenceAnalysisIntegrationTestCase(unittest.TestCase):
         self.assertIn("Company wins major AI order", context)
         self.assertIn("https://news.example.com/symbol", context)
 
+    def test_stock_context_prefers_direct_company_news_from_market_feeds(self) -> None:
+        now = datetime.now()
+        titles = ["NVIDIA reports quarterly earnings"] + [f"Unrelated market headline {i}" for i in range(8)]
+        IntelligenceRepository().upsert_items([
+            {
+                "source_name": "market-feed",
+                "source_type": "rss",
+                "title": title,
+                "url": f"https://news.example.com/general/{i}",
+                "source": "market-feed",
+                "published_at": now + timedelta(seconds=i),
+                "fetched_at": now,
+                "scope_type": "market",
+                "market": "global" if i == 0 else "us",
+            }
+            for i, title in enumerate(titles)
+        ])
+        pipeline = StockAnalysisPipeline.__new__(StockAnalysisPipeline)
+        pipeline.config = self.config
+        context = pipeline._load_persisted_intelligence_context(code="NVDA", stock_name="英伟达", market="us")
+        self.assertIn(titles[0], context or "")
+        self.assertNotIn("Unrelated market headline", context or "")
+
     def test_pipeline_refreshes_auto_sources_before_loading_local_intelligence(self) -> None:
         self.config.news_intel_auto_fetch_enabled = True
         pipeline = StockAnalysisPipeline.__new__(StockAnalysisPipeline)

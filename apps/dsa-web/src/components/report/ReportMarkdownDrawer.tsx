@@ -1,5 +1,5 @@
 import type React from 'react';
-import { Component, lazy, Suspense, useCallback, useMemo, useState } from 'react';
+import { Component, lazy, Suspense, useMemo, useState } from 'react';
 import type { ReportLanguage } from '../../types/analysis';
 import { getReportText, normalizeReportLanguage } from '../../utils/reportLanguage';
 import { Drawer } from '../common/Drawer';
@@ -89,25 +89,27 @@ export const ReportMarkdownDrawer: React.FC<ReportMarkdownDrawerProps> = ({
   onClose,
   reportLanguage = 'zh',
 }) => {
-  const [isOpen, setIsOpen] = useState(true);
   const text = getReportText(normalizeReportLanguage(reportLanguage));
+  const [open, setOpen] = useState(true);
+  function dismiss() {
+    setOpen(false);
+    onClose();
+  }
+
   const LazyReportMarkdownPanel = useMemo(
     () => lazy(() => import('./ReportMarkdownPanel').then((m) => ({ default: m.ReportMarkdownPanel }))),
     [],
   );
 
-  const handleClose = useCallback(() => {
-    setIsOpen(false);
-    setTimeout(onClose, 300);
-  }, [onClose]);
-
   return (
     <Drawer
-      isOpen={isOpen}
-      onClose={handleClose}
+      isOpen={open}
+      onClose={dismiss}
+      ariaLabel={text.fullReport}
       width="max-w-3xl"
       zIndex={100}
-      backdropClassName="bg-background/56 backdrop-blur-[2px]"
+      contentClassName="p-3 sm:p-6"
+      backdropClassName="bg-background/56"
     >
       <ReportMarkdownDrawerErrorBoundary
         resetKey={recordId}
@@ -115,7 +117,7 @@ export const ReportMarkdownDrawer: React.FC<ReportMarkdownDrawerProps> = ({
           <ReportMarkdownChunkErrorState
             message={text.loadReportFailed}
             dismissText={text.dismiss}
-            onRequestClose={handleClose}
+            onRequestClose={dismiss}
           />
         )}
       >
@@ -125,7 +127,7 @@ export const ReportMarkdownDrawer: React.FC<ReportMarkdownDrawerProps> = ({
             stockName={stockName}
             stockCode={stockCode}
             reportLanguage={reportLanguage}
-            onRequestClose={handleClose}
+            onRequestClose={dismiss}
           />
         </Suspense>
       </ReportMarkdownDrawerErrorBoundary>

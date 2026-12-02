@@ -101,7 +101,7 @@ export interface StockPoolState {
   loadMoreStockHistory: () => Promise<void>;
   loadInitialHistory: () => Promise<void>;
   refreshHistory: (silent?: boolean) => Promise<void>;
-  refreshHistoryForCompletedTask: (task: TaskInfo) => Promise<void>;
+  refreshHistoryForCompletedTask: (task: TaskInfo, shouldFocusTaskReport?: () => boolean) => Promise<void>;
   loadMoreHistory: () => Promise<void>;
   loadMarketReviewHistory: () => Promise<void>;
   refreshMarketReviewHistory: (silent?: boolean) => Promise<void>;
@@ -678,13 +678,22 @@ export const useStockPoolStore = create<StockPoolState>((set, get) => ({
     await fetchHistory(get, set, { reset: true, silent });
   },
 
-  refreshHistoryForCompletedTask: async (task) => {
-    await fetchHistory(get, set, {
+  refreshHistoryForCompletedTask: async (task, shouldFocusTaskReport) => {
+    const selectionAtRefresh = manualSelectionRequestSeq;
+    const history = await fetchHistory(get, set, {
       reset: true,
       silent: true,
       selectLatestForStockCode: task.reportType === 'market_review' ? undefined : task.stockCode,
       selectLatestForStockAssetType: task.reportType === 'market_review' ? null : (task.assetType ?? null),
     });
+    if (!history || task.reportType === 'market_review' || !shouldFocusTaskReport?.()
+        || manualSelectionRequestSeq !== selectionAtRefresh) return;
+    const taskKey = normalizeStockCodeKey(task.stockCode, task.assetType);
+    const report = history.items.find(item => item.reportType !== 'market_review'
+      && normalizeStockCodeKey(item.stockCode, item.assetType) === taskKey);
+    if (report && report.id !== get().selectedReport?.meta.id) {
+      await get().selectHistoryItem(report.id, false);
+    }
   },
 
   loadMoreHistory: async () => {

@@ -188,14 +188,16 @@ def fetch_daily_history(
     ``yfinance`` or ``auto``. ``auto`` prefers Tushare when a token is
     configured, then Tencent's direct HTTP K-line endpoint before wrapper-based
     free sources. Without a token it starts with Tencent. Sina is a second
-    direct HTTP K-line source before wrapper-based fallbacks. ``yfinance`` is
-    explicit-only (never part of ``auto``) and expects a US ticker rather than
-    an A-share code. Lagging bars do not stop the auto fallback chain; they are
+    direct HTTP K-line source before wrapper-based fallbacks. US and HK codes
+    use Yahoo Finance instead of mainland-only sources. Lagging bars do not stop
+    the auto fallback chain; they are
     retained for degraded use only if no source provides fresh history.
     """
     normalized_code = _normalize_daily_code(code)
     normalized_lookback_days = int(lookback_days)
     src = _normalize_daily_source(source)
+    if get_market_for_stock(normalized_code) in {"us", "hk"}:
+        src = "yfinance"
     if src == "auto":
         sources: tuple[str, ...] = (
             ("tushare", "tencent", "sina", "akshare", "baostock")
@@ -236,7 +238,7 @@ def fetch_daily_history(
                     result = _call_daily_wrapper(
                         fetch_daily_history_yfinance,
                         current,
-                        code,
+                        normalized_code,
                         lookback_days=lookback_days,
                     )
                 elif current == "tencent":
@@ -356,6 +358,10 @@ def _normalize_daily_code(value: object) -> str:
         text = text[:-2]
     if text.isdigit():
         return text.zfill(6)[-6:]
+    if text.upper().endswith(".HK") and text[:-3].isdigit():
+        return f"{text[:-3].zfill(5)}.HK"
+    if get_market_for_stock(text) == "us":
+        return text.upper()
     digits = "".join(ch for ch in text if ch.isdigit())
     return digits.zfill(6)[-6:] if digits else text
 

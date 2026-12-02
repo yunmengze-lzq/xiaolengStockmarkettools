@@ -1,3 +1,4 @@
+import { BrandMark } from '../theme/BrandMark';
 import React, { useState } from 'react';
 import { BarChart3, Bot, BriefcaseBusiness, ChevronDown, Database, Gauge, Home, Layers3, LogOut, MessageSquareQuote, Newspaper, Palette, Search, Settings2, Waypoints } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
@@ -40,8 +41,8 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const NAV_GROUPS = [
-  { key: 'market', labelKey: 'layout.nav.group.market' as UiTextKey, icon: Search, items: ['intelligence', 'screening'] },
-  { key: 'research', labelKey: 'layout.nav.group.research' as UiTextKey, icon: Bot, items: ['chat', 'backtest', 'skills'] },
+  { key: 'market', labelKey: 'layout.nav.group.market' as UiTextKey, icon: Search, items: ['screening', 'chat', 'intelligence'] },
+  { key: 'research', labelKey: 'layout.nav.group.research' as UiTextKey, icon: Bot, items: ['backtest', 'skills'] },
   { key: 'monitor', labelKey: 'layout.nav.group.monitor' as UiTextKey, icon: BriefcaseBusiness, items: ['portfolio'] },
   { key: 'system', labelKey: 'layout.nav.group.system' as UiTextKey, icon: Settings2, items: ['appearance', 'settings', 'data', 'usage'] },
 ];
@@ -60,7 +61,7 @@ function groupForPath(path: string): string | null {
 export const SidebarNav: React.FC<SidebarNavProps> = ({ collapsed = false, onNavigate, variant = 'default' }) => {
   const { authEnabled, logout } = useAuth();
   const location = useLocation();
-  const { t } = useUiLanguage();
+  const { language, t } = useUiLanguage();
   const completionBadge = useAgentChatStore((state) => state.completionBadge);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [groupSelection, setGroupSelection] = useState(() => ({ path: location.pathname, group: groupForPath(location.pathname) }));
@@ -91,11 +92,9 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({ collapsed = false, onNav
           collapsed || isRail ? 'justify-center' : ''
         )}
       >
-        <div className={cn('relative shrink-0 overflow-hidden border border-[var(--nav-active-border)] bg-card shadow-[0_12px_28px_var(--nav-brand-shadow)]', isRail ? 'h-9 w-9 rounded-xl' : 'h-10 w-10 rounded-xl')}>
-          <img src="/brand-avatar.png" alt="" className="h-full w-full scale-[1.7] object-cover object-[center_38%]" />
-        </div>
+        <BrandMark className={cn('rounded-xl', isRail ? 'size-9' : 'size-10')} />
         {!collapsed ? (
-          <div className="min-w-0"><p className={cn('truncate font-semibold tracking-wide text-foreground', isRail ? 'text-[0.95rem] leading-none' : 'text-sm')}>DSA</p>{!isRail && <p className="mt-0.5 truncate text-[10px] uppercase tracking-[0.16em] text-muted-text">Research</p>}</div>
+          <div className="min-w-0"><p className={cn('truncate font-semibold tracking-wide text-foreground', isRail ? 'text-[0.95rem] leading-none' : 'text-sm')}>{language === 'zh' ? '小冷行情' : 'Xiaoleng Markets'}</p></div>
         ) : null}
       </div>
 
@@ -146,7 +145,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({ collapsed = false, onNav
             return item ? itemMatchesPath(item, location.pathname) : false;
           });
           return <div key={group.key} className="shrink-0">
-            <button type="button" aria-expanded={expanded} onClick={() => setGroupSelection({ path: location.pathname, group: expanded ? null : group.key })} className={cn(itemInteractiveClass, 'justify-between', active ? 'text-foreground' : '')}>
+            <button type="button" aria-expanded={expanded} onClick={() => setGroupSelection({ path: location.pathname, group: expanded ? null : group.key })} className={cn(itemInteractiveClass, 'justify-between', active ? 'text-primary' : '')}>
               <span className="flex min-w-0 items-center gap-3"><GroupIcon className={itemIconClass} /><span className="truncate">{t(group.labelKey)}</span></span><ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', expanded ? 'rotate-180' : '')} />
             </button>
             {expanded && <div className="mt-1 space-y-1 border-l border-border/70 pl-3 ml-[1.55rem]">{group.items.map((key) => {

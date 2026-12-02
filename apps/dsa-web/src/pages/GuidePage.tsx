@@ -17,8 +17,9 @@ const stages: Stage[] = [
 
   ] },
   { id: 'research', number: '02', name: b('发现与研究', 'Discover & research'), intro: b('从事件和候选标的出发，逐层核对行情、图线和 AI 判断。', 'Move from events and candidates to charts and AI opinions.'), features: [
-    feature(b('资讯', 'Intelligence'), b('按市场阅读消息，查看来源和时间。', 'Read market news with source and timestamp.'), b('在系统的“新闻订阅”选择出版机构，试读并保存，再到资讯页查看。', 'Preview and save a publisher in News subscriptions, then read the feed here.'), '/intelligence', Newspaper),
-    feature(b('选股', 'Screening'), b('按策略条件筛选市场，生成研究候选。', 'Screen markets by strategy conditions to find candidates.'), b('在接入与配置中启用选股，确认市场与筛选条件。', 'Enable screening in Connections & config and select market and conditions.'), '/screening', Search),
+    feature(b('资讯', 'Intelligence'), b('按市场阅读消息，查看来源和时间。', 'Read market news with source and timestamp.'), b('在“新闻订阅”保存来源，再到资讯页查看。外文标题可点「译成中文」。', 'Save a publisher under News subscriptions. Chinese mode offers headline translation.'), '/intelligence', Newspaper),
+    feature(b('选股', 'Screening'), b('按策略条件筛选市场，生成研究候选。', 'Screen markets by strategy conditions to find candidates.'), b('选择 A 股、港股或美股。找到候选后，点「问股」继续。', 'Choose A-shares, Hong Kong or US, then open a candidate in Ask.'), '/screening', Search),
+    feature(b('问股', 'Ask'), b('选股票或 ETF，再填写具体问题。', 'Choose a stock or ETF and ask a specific question.'), b('例如：输入 NVDA，再问近期走势需要核对哪些数据。', 'Example: select NVDA, then ask which data to check against its recent trend.'), '/chat', Search),
     feature(b('趋势与 AI 建议', 'Price & AI signals'), b('从报告查看价格趋势，再检查建议、风险和观察条件。', 'Review price history, AI signals, risks, and watch conditions.'), b('先运行个股分析，并核对行情与建议的时点。', 'Run a stock analysis and verify the data timestamps.'), '/portfolio?view=signals', ChartNoAxesCombined),
     feature(b('量化回测', 'Backtest'), b('对比策略净值与买入持有。', 'Compare a strategy with buy and hold.'), b('例如：填 QQQ，选 20/60 双均线，核对成本后运行。', 'Example: choose a 20/60 moving-average cross for QQQ and review costs before running.'), '/backtest', Sparkles),
   ] },

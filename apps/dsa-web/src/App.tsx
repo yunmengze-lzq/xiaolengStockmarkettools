@@ -1,3 +1,4 @@
+import { BrandMark } from './components/theme/BrandMark';
 import type React from 'react';
 import { lazy, useEffect, useMemo } from 'react';
 import {
@@ -61,7 +62,7 @@ const AppContent: React.FC = () => {
   if (loadError) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-base px-4 text-center">
-        <img src="/brand-avatar.png" alt="" className="h-16 w-16 rounded-2xl border border-border object-cover shadow-soft-card" />
+        <BrandMark className="size-16 rounded-2xl" />
         <h1 className="text-xl font-semibold text-foreground">{t('layout.serviceUnavailable.title')}</h1>
         <p className="max-w-md text-sm leading-6 text-secondary-text">{t('layout.serviceUnavailable.description')}</p>
         <div className="w-full max-w-lg text-left">

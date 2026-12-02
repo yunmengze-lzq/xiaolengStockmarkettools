@@ -1,7 +1,7 @@
 import type React from 'react';
 import { useEffect, useState } from 'react';
-import { Home, Menu, Compass, ChartNoAxesCombined, BriefcaseBusiness } from 'lucide-react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Home, Menu, Compass, ChartNoAxesCombined, BriefcaseBusiness, ScanSearch, MessageSquareText, Newspaper, FlaskConical, Layers3 } from 'lucide-react';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { Drawer } from '../common/Drawer';
 import { WorkspaceTabs } from './WorkspaceTabs';
 import { SidebarNav } from './SidebarNav';
@@ -17,19 +17,27 @@ export const Shell: React.FC<ShellProps> = ({ children }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const collapsed = false;
   const { language, t } = useUiLanguage();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const zh = language === 'zh';
-  const marketPaths = ['/intelligence', '/screening'];
-  const researchPaths = ['/chat', '/backtest', '/skills', '/agents'];
+  const marketPaths = ['/screening', '/intelligence'];
+  const researchPaths = ['/backtest', '/skills', '/agents'];
   const trackingPaths = ['/portfolio', '/alerts', '/decision-signals'];
-  const section = marketPaths.includes(pathname) ? 'market' : researchPaths.includes(pathname) ? 'research' : trackingPaths.includes(pathname) ? 'tracking' : pathname === '/' || pathname.startsWith('/stocks/') ? 'home' : 'more';
-  const sectionLinks = section === 'market' ? [['/intelligence', zh ? '资讯' : 'News'], ['/screening', zh ? '选股' : 'Screener']]
-    : section === 'research' ? [['/chat', zh ? '问股' : 'Ask'], ['/backtest', zh ? '量化回测' : 'Backtests'], ['/skills', 'Skill'], ['/agents', 'Agent']]
-    : [];
+  const quantDiscussion = pathname === '/chat' && new URLSearchParams(search).get('workflow') === 'backtest';
+  const section = researchPaths.includes(pathname) || quantDiscussion ? 'research'
+    : marketPaths.includes(pathname) || pathname === '/chat' ? 'market'
+    : trackingPaths.includes(pathname) ? 'tracking' : pathname === '/' || pathname.startsWith('/stocks/') ? 'home' : 'more';
+  const sectionPath = quantDiscussion ? '/backtest' : pathname === '/agents' ? '/skills' : pathname;
+  const sectionLinks = section === 'market' ? [
+    ['/screening', zh ? '选股' : 'Screening', ScanSearch],
+    ['/chat', zh ? '问股' : 'Ask', MessageSquareText],
+    ['/intelligence', zh ? '市场资讯' : 'News', Newspaper],
+  ] as const : section === 'research' ? [
+    ['/backtest', zh ? '量化回测' : 'Backtests', FlaskConical], ['/skills', zh ? '研究能力' : 'Research tools', Layers3],
+  ] as const : [];
   const destinations = [
     ['home', '/', Home, zh ? '首页' : 'Home'],
-    ['market', '/intelligence', Compass, zh ? '发现机会' : 'Discover'],
-    ['research', '/chat', ChartNoAxesCombined, zh ? '分析研究' : 'Research'],
+    ['market', '/screening', Compass, zh ? '发现机会' : 'Discover'],
+    ['research', '/backtest', ChartNoAxesCombined, zh ? '分析研究' : 'Research'],
     ['tracking', '/portfolio', BriefcaseBusiness, zh ? '跟踪管理' : 'Tracking'],
   ] as const;
 
@@ -73,7 +81,15 @@ export const Shell: React.FC<ShellProps> = ({ children }) => {
         <main className="min-h-0 min-w-0 flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-3">
           {window.location.hostname === 'appassets.androidplatform.net' && <p role="status" className="mb-3 rounded-lg border border-border bg-card px-3 py-2 text-xs text-secondary-text">{language === 'zh' ? '离线试用 · SPY、AAPL、600519 为模拟行情。账户、资讯和 AI 需连接服务。' : 'Offline preview · SPY, AAPL and 600519 use synthetic data. Connect a server for accounts, news and AI.'}</p>}
           <WorkspaceTabs />
-          {sectionLinks.length > 0 && <nav aria-label={zh ? '本区导航' : 'Section navigation'} className="mb-2 flex flex-wrap gap-1 rounded-lg border border-border bg-card p-0.5 lg:hidden">{sectionLinks.map(([path, label]) => <NavLink key={path} to={path} className={({ isActive }) => `flex min-h-11 items-center rounded-md px-2.5 text-xs ${isActive ? 'bg-hover font-semibold text-primary' : 'text-secondary-text'}`}>{label}</NavLink>)}</nav>}
+          {sectionLinks.length > 0 && (
+            <nav aria-label={section === 'market' ? (zh ? '发现机会' : 'Discover') : (zh ? '分析研究' : 'Research')}
+              className="workspace-subnav mb-3 lg:hidden">
+              {sectionLinks.map(([path, label, Icon]) => <Link key={path} to={path === sectionPath && pathname === '/agents' ? pathname : path}
+                aria-current={sectionPath === path ? 'page' : undefined} className="workspace-subnav-link">
+                <Icon className="size-4 shrink-0" aria-hidden="true" />{label}
+              </Link>)}
+            </nav>
+          )}
           {children ?? <Outlet />}
         </main>
       </div>

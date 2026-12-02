@@ -49,7 +49,7 @@ from src.report_language import (
     localize_trend_prediction,
     normalize_report_language,
 )
-from src.search_service import SearchService
+from src.search_service import SearchResult, SearchService
 from src.analysis_context_pack_prompt import format_analysis_context_pack_prompt_section
 from src.analysis_context_pack_overview import render_analysis_context_pack_overview
 from src.market_phase_summary import MARKET_PHASE_SUMMARY_KEY, render_market_phase_summary
@@ -686,6 +686,7 @@ class StockAnalysisPipeline:
                 code=code,
                 stock_name=stock_name,
                 market=market or "cn",
+                is_index=is_index,
             )
             news_result_count: Optional[int] = None
             self._emit_progress(46, f"{stock_name}：正在检索新闻与舆情")
@@ -1574,6 +1575,7 @@ class StockAnalysisPipeline:
                 code=code,
                 stock_name=stock_name,
                 market=("cn" if is_index else get_market_for_stock(normalize_stock_code(code)) or "cn"),
+                is_index=is_index,
             )
             if persisted_intelligence_context:
                 existing = initial_context.get("news_context")
@@ -3089,6 +3091,7 @@ class StockAnalysisPipeline:
         stock_name: str,
         market: str,
         limit: int = 6,
+        is_index: bool = False,
     ) -> Optional[str]:
         """Load locally persisted intelligence as fail-open evidence context."""
         try:
@@ -3101,7 +3104,9 @@ class StockAnalysisPipeline:
                 {"scope_type": "symbol", "scope_value": scope_value, "market": market}
                 for scope_value in _symbol_scope_lookup_values(code, market)
             ]
-            for filters in symbol_filters + [{"scope_type": "market", "market": market}]:
+            if is_index:
+                symbol_filters.append({"scope_type": "market", "market": market})
+            for filters in symbol_filters:
                 payload = service.list_items(published_days=days, page=1, page_size=limit, **filters)
                 for item in payload.get("items", []):
                     if not isinstance(item, dict):
@@ -3115,6 +3120,26 @@ class StockAnalysisPipeline:
                         break
                 if len(collected) >= limit:
                     break
+            if not is_index and len(collected) < limit:
+                matches: list[tuple[int, str, Dict[str, Any]]] = []
+                for news_market in dict.fromkeys((market, "global")):
+                    payload = service.list_items(scope_type="market", market=news_market,
+                                                 published_days=days, page=1, page_size=100)
+                    for item in payload.get("items", []):
+                        result = SearchService._score_news_relevance(
+                            SearchResult(title=item.get("title") or "", snippet=item.get("summary") or "",
+                                         url="", source=item.get("source") or ""),
+                            stock_code=code, stock_name=stock_name,
+                        )
+                        if result.relevance_category == SearchService._DIRECT_NEWS_CATEGORY:
+                            matches.append((result.relevance_score or 0, item.get("published_at") or "", item))
+                for _, _, item in sorted(matches, key=lambda match: match[:2], reverse=True):
+                    url = item.get("url") or ""
+                    if url not in seen_urls:
+                        collected.append(item)
+                        seen_urls.add(url)
+                    if len(collected) >= limit:
+                        break
             if not collected:
                 return None
             lines = [f"## 本地资讯证据池（{stock_name}/{code}）"]

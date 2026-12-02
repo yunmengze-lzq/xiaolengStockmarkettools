@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import type { ReportLanguage } from '../../types/analysis';
 import { Drawer } from '../common/Drawer';
 import { ReportMarkdownPanel } from './ReportMarkdownPanel';
@@ -23,27 +23,28 @@ export const ReportMarkdown: React.FC<ReportMarkdownProps> = ({
   onClose,
   reportLanguage = 'zh',
 }) => {
-  const [isOpen, setIsOpen] = useState(true);
 
-  const handleClose = useCallback(() => {
-    setIsOpen(false);
-    setTimeout(onClose, 300);
-  }, [onClose]);
+  const [open, setOpen] = useState(true);
+  function dismiss() {
+    setOpen(false);
+    onClose();
+  }
 
   return (
     <Drawer
-      isOpen={isOpen}
-      onClose={handleClose}
+      isOpen={open}
+      onClose={dismiss}
       width="max-w-3xl"
       zIndex={100}
-      backdropClassName="bg-background/56 backdrop-blur-[2px]"
+      contentClassName="p-3 sm:p-6"
+      backdropClassName="bg-background/56"
     >
       <ReportMarkdownPanel
         recordId={recordId}
         stockName={stockName}
         stockCode={stockCode}
         reportLanguage={reportLanguage}
-        onRequestClose={handleClose}
+        onRequestClose={dismiss}
       />
     </Drawer>
   );

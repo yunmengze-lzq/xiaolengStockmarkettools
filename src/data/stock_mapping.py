@@ -14,6 +14,7 @@ from typing import Dict, Tuple
 
 # Stock code -> name mapping (common stocks)
 STOCK_NAME_MAP = {
+    "688836": "宇树科技",
     # === A-shares ===
     "600519": "贵州茅台",
     "000001": "平安银行",

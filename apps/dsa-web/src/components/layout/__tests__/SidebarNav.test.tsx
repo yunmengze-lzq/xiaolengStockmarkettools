@@ -25,8 +25,8 @@ describe('SidebarNav', () => {
     fireEvent.click(screen.getByRole('button', { name: '发现机会' }));
     expect(screen.getByRole('link', { name: '选股' })).toHaveAttribute('href', '/screening');
     expect(screen.getByRole('link', { name: '资讯' })).toHaveAttribute('href', '/intelligence');
-    fireEvent.click(screen.getByRole('button', { name: '分析研究' }));
     expect(screen.getByRole('link', { name: '问股' })).toHaveAttribute('href', '/chat');
+    fireEvent.click(screen.getByRole('button', { name: '分析研究' }));
     expect(screen.getByRole('link', { name: '研究能力' })).toHaveAttribute('href', '/skills');
     fireEvent.click(screen.getByRole('button', { name: '系统' }));
     expect(screen.getByRole('link', { name: '界面偏好' })).toHaveAttribute('href', '/appearance');

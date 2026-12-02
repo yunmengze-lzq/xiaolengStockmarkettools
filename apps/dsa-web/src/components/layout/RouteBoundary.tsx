@@ -1,3 +1,4 @@
+import { BrandMark } from '../theme/BrandMark';
 import type React from 'react';
 import { Component, Suspense } from 'react';
 import type { ErrorInfo } from 'react';
@@ -12,7 +13,7 @@ export const PageLoadingFallback: React.FC<PageLoadingFallbackProps> = ({ fullPa
   const { language } = useUiLanguage();
   return <div className={fullPage ? 'flex min-h-screen items-center justify-center bg-base px-5' : 'flex min-h-[60vh] items-center justify-center px-5'}>
     <div className="flex flex-col items-center gap-4 text-center" role="status">
-      <img src="/brand-avatar.png" alt="" className="h-14 w-14 rounded-2xl border border-border object-cover shadow-soft-card" />
+      <BrandMark className="size-14 rounded-2xl" />
       <div className="h-6 w-6 animate-spin rounded-full border-2 border-[hsl(var(--primary)/0.2)] border-t-[hsl(var(--primary))]" />
       <p className="text-sm font-medium text-secondary-text">{language === 'zh' ? '正在连接工作台…' : 'Connecting to workspace…'}</p>
     </div>

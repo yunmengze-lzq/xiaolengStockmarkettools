@@ -6,6 +6,8 @@ export const quoteShortcuts = [
 ] as const;
 
 const aliases: Record<string, string> = {
+  '宇树科技': '688836', '宇树科技-W': '688836', '宇树': '688836', UNITREE: '688836',
+  '腾讯控股': '00700.HK', '腾讯': '00700.HK', TENCENT: '00700.HK',
   '英伟达': 'NVDA', NVIDIA: 'NVDA', '纳指': '^IXIC', '纳斯达克': '^IXIC',
   '纳斯达克综合': '^IXIC', '纳斯达克综合指数': '^IXIC', '纳指100': '^NDX',
   '纳斯达克100': '^NDX', '纳斯达克100指数': '^NDX', 'NASDAQ-100': '^NDX',

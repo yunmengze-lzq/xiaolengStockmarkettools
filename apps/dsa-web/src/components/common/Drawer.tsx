@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useId } from 'react';
 import { useUiLanguage } from '../../contexts/UiLanguageContext';
 import { cn } from '../../utils/cn';
 
@@ -9,6 +9,7 @@ interface DrawerProps {
   isOpen: boolean;
   onClose: () => void;
   title?: string;
+  ariaLabel?: string;
   children: React.ReactNode;
   width?: string;
   zIndex?: number;
@@ -24,6 +25,7 @@ export const Drawer: React.FC<DrawerProps> = ({
   isOpen,
   onClose,
   title,
+  ariaLabel,
   children,
   width = 'max-w-2xl',
   zIndex = 50,
@@ -32,6 +34,7 @@ export const Drawer: React.FC<DrawerProps> = ({
   contentClassName = 'p-6',
 }) => {
   const { t } = useUiLanguage();
+  const dialogId = useId();
   // Close the drawer when Escape is pressed.
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -62,7 +65,7 @@ export const Drawer: React.FC<DrawerProps> = ({
 
   if (!isOpen) return null;
 
-  const titleId = title ? `drawer-title-${side}` : undefined;
+  const titleId = title ? dialogId : undefined;
   const sidePositionClass = side === 'left' ? 'left-0 justify-start' : 'right-0 justify-end';
   const borderClass = side === 'left' ? 'border-r' : 'border-l';
 
@@ -71,9 +74,8 @@ export const Drawer: React.FC<DrawerProps> = ({
       {/* Backdrop */}
       <div
         className={cn(
-          'absolute inset-0 bg-background/80 backdrop-blur-sm transition-opacity duration-300',
+          'drawer-backdrop absolute inset-0 bg-background/75',
           backdropClassName,
-  contentClassName = 'p-6',
         )}
         onClick={onClose}
       />
@@ -81,16 +83,17 @@ export const Drawer: React.FC<DrawerProps> = ({
       <div className={cn('absolute inset-y-0 flex w-full', sidePositionClass, width)}>
         <div
           role="dialog"
+          data-side={side}
           aria-modal="true"
           aria-labelledby={titleId}
+          aria-label={titleId ? undefined : ariaLabel}
           className={cn(
-            'relative flex w-full flex-col bg-card',
+            'drawer-panel relative flex min-w-0 w-full flex-col bg-card',
             borderClass,
             side === 'right' ? 'border-border/80' : 'border-border/70 shadow-2xl',
-            side === 'left' ? 'animate-slide-in-left' : 'animate-slide-in-right'
           )}
         >
-          <div className="flex items-center justify-between border-b border-border/60 px-6 py-4">
+          <div className="flex items-center justify-between border-b border-border/60 px-3 py-2 sm:px-5">
             {title ? (
               <div>
                 <h2 id={titleId} className="text-lg font-semibold text-foreground">{title}</h2>
@@ -99,7 +102,7 @@ export const Drawer: React.FC<DrawerProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border/70 bg-card/80 text-secondary-text transition-colors hover:bg-hover hover:text-foreground"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-border/70 bg-card/80 text-secondary-text transition-colors hover:bg-hover hover:text-foreground"
               aria-label={t('common.closeDrawer')}
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -107,7 +110,7 @@ export const Drawer: React.FC<DrawerProps> = ({
               </svg>
             </button>
           </div>
-          <div className={cn('min-h-0 flex-1 overflow-y-auto', contentClassName)}>
+          <div className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain', contentClassName)}>
             {children}
           </div>
         </div>
