@@ -4,7 +4,7 @@ Android App 内置网页端的 React 工作台、FastAPI 后端和 SQLite。打�
 
 ## 安装与配置
 
-1. 在 Android 11 及以上的 ARM64 设备从 [GitHub Releases](https://github.com/yunmengze-lzq/xiaolengStockmarkettools/releases/tag/android-v0.2.4) 下载并安装 APK，打开「小冷行情」。首次启动需要解包运行时。启动页用应用头像显示等待状态，服务就绪后自动进入；启动失败可重试或打开模拟行情。
+1. 在 Android 11 及以上的 ARM64 设备安装本地提供的 `xiaoleng-stockmarket-android-0.2.4.apk`，打开「小冷行情」。首次启动需要解包运行时。启动页用应用头像显示等待状态，服务就绪后自动进入；启动失败可重试或打开模拟行情。
 2. 在「接入与配置 → 模型」中选服务商，填写自己的 API 密钥。持仓截图识别另需选择支持图片输入的模型。
 3. 内置行情适配器包括 Yahoo Finance、腾讯、东方财富（efinance）、Baostock 和通达信。Tushare、TickFlow 等授权源可按需配置。可在「接入与配置」添加需要授权的数据或通知服务，并在资讯设置里管理内置订阅。
 
